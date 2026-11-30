@@ -127,15 +127,18 @@ export function AuthProvider({ children }) {
     (async () => {
       const cacheKey = `futari_auth_link_${fbUser.uid}`;
       const fallbackName = (fbUser.displayName || "").split(" ")[0] || null;
+      const askServer = async () => {
+        const token = await fbUser.getIdToken();
+        const firstName = pendingName.current || undefined;
+        const res = await post("/api/auth/link", { token, body: firstName ? { firstName } : {} });
+        pendingName.current = null;
+        AsyncStorage.setItem(cacheKey, JSON.stringify({ uid: res.uid, firstName: res.firstName || null })).catch(() => {});
+        if (live) setAccount({ uid: res.uid, firstName: res.firstName || firstName || fallbackName });
+      };
       let done = false;
-      for (let attempt = 0; attempt < 3 && !done; attempt++) {
+      for (let attempt = 0; attempt < 3 && !done && live; attempt++) {
         try {
-          const token = await fbUser.getIdToken();
-          const firstName = pendingName.current || undefined;
-          const res = await post("/api/auth/link", { token, body: firstName ? { firstName } : {} });
-          pendingName.current = null;
-          AsyncStorage.setItem(cacheKey, JSON.stringify({ uid: res.uid, firstName: res.firstName || null })).catch(() => {});
-          if (live) setAccount({ uid: res.uid, firstName: res.firstName || firstName || fallbackName });
+          await askServer();
           done = true;
         } catch {
           await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
@@ -143,11 +146,26 @@ export function AuthProvider({ children }) {
       }
       if (!done && live) {
         // Offline at launch: use what the server said last time on this phone.
-        // With nothing saved, the Firebase id is the account id (new accounts and
-        // ones carried over from Clerk both use it); a linked one was saved when
-        // it was first linked, online.
+        // With nothing saved, the Firebase id stands in — but for an account from
+        // the Clerk days the real id is different, and RevenueCat must never see
+        // the stand-in (a purchase or restore would be filed under it). So it is
+        // marked provisional, and we keep asking until the server answers.
         const cached = await AsyncStorage.getItem(cacheKey).then((v) => (v ? JSON.parse(v) : null)).catch(() => null);
-        setAccount({ uid: cached?.uid || fbUser.uid, firstName: cached?.firstName || fallbackName });
+        setAccount({ uid: cached?.uid || fbUser.uid, firstName: cached?.firstName || fallbackName, provisional: !cached?.uid });
+        if (!cached?.uid) {
+          (async () => {
+            for (let wait = 3000; live; wait = Math.min(wait * 2, 60000)) {
+              await new Promise((r) => setTimeout(r, wait));
+              if (!live) return;
+              try {
+                await askServer();
+                return;
+              } catch {
+                // Still offline: try again later.
+              }
+            }
+          })();
+        }
       }
       if (live) setLinking(false);
     })();
@@ -239,6 +257,8 @@ export function AuthProvider({ children }) {
       isLoaded,
       isSignedIn,
       userId: isSignedIn ? account.uid : null,
+      // True while the account id is only a stand-in (offline at first sign-in).
+      userIdProvisional: !!(isSignedIn && account?.provisional),
       email: fbUser?.email || null,
       firstName: account?.firstName || null,
       getToken,

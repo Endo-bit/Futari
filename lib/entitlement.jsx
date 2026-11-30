@@ -26,7 +26,7 @@ const EntitlementContext = createContext({
 });
 
 export function EntitlementProvider({ children }) {
-  const { userId, isLoaded: authLoaded } = useAuth();
+  const { userId, userIdProvisional, isLoaded: authLoaded } = useAuth();
   const [isPremium, setIsPremium] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const Purchases = loadPurchases();
@@ -57,7 +57,13 @@ export function EntitlementProvider({ children }) {
       setIsLoading(false);
       return;
     }
-
+    // Not until we know the real account id: a purchase or restore made under a
+    // stand-in id would belong to the wrong RevenueCat customer. Staying
+    // "loading" keeps the buy and restore buttons disabled meanwhile.
+    if (userIdProvisional) {
+      setIsLoading(true);
+      return;
+    }
     let cancelled = false;
     // This effect re-runs whenever the signed-in user changes, and until it has
     // finished talking to RevenueCat for the NEW user, isPremium still describes
@@ -102,7 +108,7 @@ export function EntitlementProvider({ children }) {
       cancelled = true;
       Purchases.removeCustomerInfoUpdateListener?.(listener);
     };
-  }, [Purchases, authLoaded, userId, applyCustomerInfo]);
+  }, [Purchases, authLoaded, userId, userIdProvisional, applyCustomerInfo]);
 
   return (
     <EntitlementContext.Provider value={{ isPremium, isLoading, isAvailable, refresh }}>
