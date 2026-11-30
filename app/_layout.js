@@ -91,6 +91,8 @@ export default function RootLayout() {
                   {/* iOS lets you swipe right anywhere on a screen to go back; on screens
                       whose whole point is swiping, that closed the game mid-swipe. */}
                   <Stack.Screen name="play/swipe" options={{ gestureEnabled: false, fullScreenGestureEnabled: false }} />
+                  <Stack.Screen name="play/live" options={{ gestureEnabled: false, fullScreenGestureEnabled: false }} />
+                  <Stack.Screen name="play/portrait" options={{ gestureEnabled: false, fullScreenGestureEnabled: false }} />
                   <Stack.Screen name="plane/send" options={{ presentation: "fullScreenModal", gestureEnabled: false, fullScreenGestureEnabled: false }} />
                   <Stack.Screen name="plane/index" options={{ presentation: "fullScreenModal" }} />
                 </Stack>

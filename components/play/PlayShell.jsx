@@ -65,7 +65,8 @@ const styles = StyleSheet.create({
   top: { height: 40, paddingHorizontal: 10, justifyContent: "center" },
   backBtn: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   content: { paddingHorizontal: 22, paddingBottom: 28, gap: 14, maxWidth: 520, width: "100%", alignSelf: "center" },
-  title: { fontFamily: fonts.scriptBold, fontSize: 36, lineHeight: 48, paddingRight: 12, color: C.ink },
+  // Script glyphs (e.g. a leading "3") overhang their box on the left too.
+  title: { fontFamily: fonts.scriptBold, fontSize: 36, lineHeight: 48, paddingRight: 12, paddingLeft: 6, marginLeft: -6, color: C.ink },
   sub: { fontFamily: fonts.bodyRegular, fontSize: 16, lineHeight: 24, color: C.inkSoft, marginTop: -8 },
   footer: { paddingHorizontal: 22, paddingTop: 10, gap: 8, maxWidth: 520, width: "100%", alignSelf: "center" },
   btn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 999, paddingVertical: 15 },

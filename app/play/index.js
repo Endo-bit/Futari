@@ -1,23 +1,65 @@
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { useRouter } from "expo-router";
 import { useAuth } from "../../lib/auth";
-import { Sparkles, ArrowLeftRight, HeartHandshake, Brain, Mail, Grid3x3, ChevronRight } from "lucide-react-native";
+import {
+  Sparkles, ArrowLeftRight, Users, Brain, Mail, Grid3x3, ChevronRight, Telescope, Inbox, Zap, Timer, Heart, Pencil,
+  MessageCircle, Dices, BookOpen, Smile, LogIn,
+} from "lucide-react-native";
 import PlayShell, { PlayButton } from "../../components/play/PlayShell";
+import AdultToggle from "../../components/play/AdultToggle";
 import { C, fonts } from "../../lib/theme";
 import { useApp } from "../../lib/appState";
 import { track } from "../../lib/analytics";
 import { EV } from "../../lib/events";
 
 /* The games, all playable before an account exists. Reached from the first
-   screen of onboarding and, once signed in, from Home. */
+   screen of onboarding and, once signed in, from Home. Grouped by how they're
+   played: sent as a link, Live on two phones, together on one phone, alone. */
 
-const GAMES = [
-  { id: "type", Icon: Sparkles, tint: C.pink, name: "plTypeName", desc: "plTypeDesc" },
-  { id: "swipe", Icon: ArrowLeftRight, tint: "#E7EFE2", name: "plSwipeName", desc: "plSwipeDesc" },
-  { id: "match", Icon: HeartHandshake, tint: C.pink, name: "plMatchName", desc: "plMatchDesc" },
-  { id: "memory", Icon: Brain, tint: "#E4ECF6", name: "plMemoryName", desc: "plMemoryDesc" },
-  { id: "capsule", Icon: Mail, tint: "#F6EBD5", name: "plCapsuleName", desc: "plCapsuleDesc" },
-  { id: "bingo", Icon: Grid3x3, tint: "#E7EFE2", name: "plBingoName", desc: "plBingoDesc" },
+const PINK = C.pink;
+const SAGE = "#E7EFE2";
+const SKY = "#E4ECF6";
+const SAND = "#F6EBD5";
+
+const SECTIONS = [
+  {
+    title: "secLink",
+    games: [
+      { id: "swipe", path: "/play/swipe", Icon: ArrowLeftRight, tint: SAGE, name: "plSwipeName", desc: "plSwipeDesc" },
+      { id: "who", path: "/play/swipe", params: { list: "whoMore" }, Icon: Users, tint: PINK, name: "gWhoName", desc: "gWhoDesc" },
+      { id: "memory", path: "/play/memory", Icon: Brain, tint: SKY, name: "plMemoryName", desc: "plMemoryDesc" },
+      { id: "type", path: "/play/type", Icon: Sparkles, tint: PINK, name: "plTypeName", desc: "plTypeDesc" },
+      { id: "future", path: "/play/future", Icon: Telescope, tint: SAND, name: "gFutureName", desc: "gFutureDesc" },
+      { id: "sent", path: "/play/match", Icon: Inbox, tint: SAGE, name: "sentTitle" },
+    ],
+  },
+  {
+    title: "secLive",
+    games: [
+      { id: "live_swipe", path: "/play/live", params: { kind: "swipe" }, Icon: Zap, tint: PINK, name: "gLiveSwipeName", desc: "gLiveSwipeDesc" },
+      { id: "live_whomore", path: "/play/live", params: { kind: "whomore" }, Icon: Timer, tint: SAGE, name: "gLiveWhoName", desc: "gLiveWhoDesc" },
+      { id: "live_sync", path: "/play/live", params: { kind: "sync" }, Icon: MessageCircle, tint: SKY, name: "gSyncName", desc: "gSyncDesc" },
+      { id: "live_love", path: "/play/live", params: { kind: "love" }, Icon: Heart, tint: PINK, name: "gLoveName", desc: "gLoveDesc" },
+      { id: "live_draw", path: "/play/live", params: { kind: "draw" }, Icon: Pencil, tint: SAND, name: "gDrawName", desc: "gDrawDesc" },
+      { id: "live_join", path: "/play/live", Icon: LogIn, tint: SAGE, name: "liveJoin" },
+    ],
+  },
+  {
+    title: "secOne",
+    games: [
+      { id: "deep", path: "/play/deep", Icon: MessageCircle, tint: PINK, name: "gDeepName", desc: "gDeepDesc" },
+      { id: "truthdare", path: "/play/truthdare", Icon: Dices, tint: SAGE, name: "gTdName", desc: "gTdDesc" },
+      { id: "relay", path: "/play/relay", Icon: BookOpen, tint: SKY, name: "gRelayName", desc: "gRelayDesc" },
+      { id: "portrait", path: "/play/portrait", Icon: Smile, tint: SAND, name: "gPortraitName", desc: "gPortraitDesc" },
+    ],
+  },
+  {
+    title: "secSolo",
+    games: [
+      { id: "capsule", path: "/play/capsule", Icon: Mail, tint: SAND, name: "plCapsuleName", desc: "plCapsuleDesc" },
+      { id: "bingo", path: "/play/bingo", Icon: Grid3x3, tint: SAGE, name: "plBingoName", desc: "plBingoDesc" },
+    ],
+  },
 ];
 
 export default function PlayHub() {
@@ -25,9 +67,9 @@ export default function PlayHub() {
   const { t } = useApp();
   const { isSignedIn } = useAuth();
 
-  const open = (id) => {
-    track(EV.GAME_OPENED, { game: id, signed_in: !!isSignedIn });
-    router.push(`/play/${id}`);
+  const open = (g) => {
+    track(EV.GAME_OPENED, { game: g.id, signed_in: !!isSignedIn });
+    router.push(g.params ? { pathname: g.path, params: g.params } : g.path);
   };
 
   return (
@@ -37,25 +79,32 @@ export default function PlayHub() {
       onBack={() => (router.canGoBack() ? router.back() : router.replace(isSignedIn ? "/(tabs)/home" : "/"))}
       footer={!isSignedIn ? <PlayButton label={t.plStartDiary} onPress={() => router.replace("/")} /> : null}
     >
-      <View style={{ gap: 12 }}>
-        {GAMES.map(({ id, Icon, tint, name, desc }) => (
-          <Pressable key={id} onPress={() => open(id)} style={({ pressed }) => [styles.row, pressed && { opacity: 0.85 }]} accessibilityRole="button">
-            <View style={[styles.icon, { backgroundColor: tint }]}>
-              <Icon size={22} color={C.pinkText} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.name}>{t[name]}</Text>
-              <Text style={styles.desc}>{t[desc]}</Text>
-            </View>
-            <ChevronRight size={20} color={C.inkSoft} />
-          </Pressable>
-        ))}
-      </View>
+      <AdultToggle />
+      {SECTIONS.map((sec) => (
+        <View key={sec.title} style={{ gap: 10 }}>
+          <Text style={styles.section}>{t[sec.title]}</Text>
+          {sec.games.map((g) => (
+            <Pressable key={g.id} onPress={() => open(g)} style={({ pressed }) => [styles.row, !g.desc && styles.rowSmall, pressed && { opacity: 0.85 }]} accessibilityRole="button">
+              <View style={[styles.icon, !g.desc && styles.iconSmall, { backgroundColor: g.tint }]}>
+                <g.Icon size={g.desc ? 22 : 18} color={C.pinkText} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.name}>{t[g.name]}</Text>
+                {!!g.desc && <Text style={styles.desc}>{t[g.desc]}</Text>}
+              </View>
+              <ChevronRight size={20} color={C.inkSoft} />
+            </Pressable>
+          ))}
+        </View>
+      ))}
     </PlayShell>
   );
 }
 
 const styles = StyleSheet.create({
+  section: { fontFamily: fonts.bodyExtraBold, fontSize: 13, letterSpacing: 1.1, color: C.pinkText, marginTop: 8 },
+  rowSmall: { paddingVertical: 10 },
+  iconSmall: { width: 36, height: 36, borderRadius: 11 },
   row: { flexDirection: "row", alignItems: "center", gap: 14, backgroundColor: C.card, borderRadius: 18, borderWidth: 1, borderColor: C.cardBorder, paddingVertical: 14, paddingHorizontal: 14 },
   icon: { width: 46, height: 46, borderRadius: 14, alignItems: "center", justifyContent: "center" },
   name: { fontFamily: fonts.bodyExtraBold, fontSize: 16.5, color: C.ink },

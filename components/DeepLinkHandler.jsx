@@ -39,14 +39,16 @@ export default function DeepLinkHandler() {
     const target = data.url;
     if (!id || handledResponse.current === id || !isLoaded) return;
     // Game notifications work before there is an account; the rest need one.
-    if (typeof target === "string" && /^futari:\/\/play(\/(type|swipe|match|memory|capsule|bingo))?$/.test(target)) {
-      handledResponse.current = id;
-      router.push(target.replace("futari://", "/"));
-      return;
-    }
+    // "Your partner answered" opens that game's result (both answers).
     if (data.type === "play_answered") {
       handledResponse.current = id;
-      router.push("/play");
+      if (typeof data.code === "string" && /^[A-Z0-9]{8}$/.test(data.code)) router.push({ pathname: "/play/link", params: { code: data.code } });
+      else router.push("/play");
+      return;
+    }
+    if (typeof target === "string" && /^futari:\/\/play(\/(type|swipe|match|memory|capsule|bingo|deep|truthdare|relay|portrait|future|live))?$/.test(target)) {
+      handledResponse.current = id;
+      router.push(target.replace("futari://", "/"));
       return;
     }
     if (!isSignedIn) return;

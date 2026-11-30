@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { View, Text, Pressable, Image, Animated, Easing, StyleSheet } from "react-native";
 import { Share2, RefreshCw } from "lucide-react-native";
+import { useRouter } from "expo-router";
 import PlayShell, { PlayButton, playStyles } from "../../components/play/PlayShell";
 import FloatingHearts from "../../components/FloatingHearts";
 import { C, fonts } from "../../lib/theme";
 import { useApp } from "../../lib/appState";
 import { playContent, TYPE_MATCH } from "../../lib/play/content";
 import { scoreLoveType } from "../../lib/play/logic";
-import { getTypeResult, saveTypeResult } from "../../lib/play/store";
-import { shareCardImage, shareText } from "../../lib/play/share";
+import { getTypeResult, saveTypeResult, saveTypeAnswers, getTypeAnswers } from "../../lib/play/store";
+import { sendPlayLink } from "../../lib/play/links";
+import { shareCardImage } from "../../lib/play/share";
 import { track } from "../../lib/analytics";
 import { EV } from "../../lib/events";
-
-const APP_URL = "https://apps.apple.com/app/id6789121884";
 
 /** The result as a card — the very view that is captured when sharing. */
 function ResultCard({ cardRef, type, content, t }) {
@@ -39,6 +39,7 @@ function ResultCard({ cardRef, type, content, t }) {
 }
 
 export default function LoveTypeQuiz() {
+  const router = useRouter();
   const { t, lang, showToast } = useApp();
   const content = playContent(lang);
   const [answers, setAnswers] = useState([]);
@@ -70,6 +71,7 @@ export default function LoveTypeQuiz() {
         const type = scoreLoveType(next);
         setResult(type);
         saveTypeResult(type);
+        saveTypeAnswers(next);
         setHearts(true);
         setTimeout(() => setHearts(false), 2400);
         track(EV.GAME_FINISHED, { game: "type", result: type });
@@ -96,13 +98,24 @@ export default function LoveTypeQuiz() {
     }
   };
 
+  // The partner takes the same quiz in a browser; both types and a % come
+  // back in /play/link. Needs this phone's answers — a result saved by 1.0.8
+  // has none, so that means taking the quiz again first.
   const askPartner = async () => {
-    const info = content.types[result];
+    const saved = await getTypeAnswers();
+    if (!Array.isArray(saved) || saved.length !== total) {
+      restart();
+      return;
+    }
+    setBusy(true);
     try {
-      const sent = await shareText(`${t.plTypeYouAre}: ${info.name}\n${t.plTypeAskPartner} → ${APP_URL}`);
-      if (sent) track(EV.GAME_SHARED, { game: "type", as: "invite" });
+      const code = await sendPlayLink({ kind: "lovetype", lang, answers: saved, message: t.ltShareMsg });
+      track(EV.GAME_SHARED, { game: "type", as: "link" });
+      router.push({ pathname: "/play/link", params: { code } });
     } catch {
-      // The share sheet failing to open isn't worth an error message.
+      showToast(t.plErrNet, "info");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -112,7 +125,7 @@ export default function LoveTypeQuiz() {
         footer={
           <>
             <PlayButton label={t.plShare} onPress={shareImage} disabled={busy} icon={<Share2 size={18} color="#fff" />} />
-            <PlayButton label={t.plTypeAskPartner} onPress={askPartner} tone="ghost" />
+            <PlayButton label={t.plTypeAskPartner} onPress={askPartner} disabled={busy} tone="ghost" />
           </>
         }
       >
