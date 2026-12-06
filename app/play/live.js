@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, Pressable, TextInput, ActivityIndicator, StyleSheet, AppState } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { Zap, Send, LogIn, RefreshCw, Eraser } from "lucide-react-native";
+import { Zap, Send, LogIn, RefreshCw, Eraser, Copy, Flag } from "lucide-react-native";
+import * as Clipboard from "expo-clipboard";
 import PlayShell, { PlayButton, playStyles } from "../../components/play/PlayShell";
-import DrawPad, { DrawingView } from "../../components/play/DrawPad";
+import DrawPad, { DrawingView, compactPathData } from "../../components/play/DrawPad";
+import PortraitResult from "../../components/play/PortraitResult";
 import FloatingHearts from "../../components/FloatingHearts";
 import { C, fonts } from "../../lib/theme";
 import { useApp } from "../../lib/appState";
 import { bank, splitPair } from "../../lib/play/banks";
 import { cardText, agreePercent, syncMatches, sharedWords, normWord, liveIndexAt } from "../../lib/play/rules";
 import { useAdultMode } from "../../lib/play/adult";
-import { liveCreate, liveJoin, liveState, liveStart, liveAnswer } from "../../lib/play/api";
+import { liveCreate, liveJoin, liveState, liveStart, liveAnswer, liveEnd } from "../../lib/play/api";
 import { shareText } from "../../lib/play/share";
 import { track } from "../../lib/analytics";
 import { EV } from "../../lib/events";
@@ -23,10 +25,20 @@ import { EV } from "../../lib/events";
    second — the partner's answers only arrive once the game is over.
 
    Kinds: swipe (3 s this-or-that), whomore (3 s who's-more), sync (10 s, one
-   word), love (60 s list) and draw (take turns drawing and guessing). */
+   word), love (60 s list), draw (take turns drawing and guessing), portrait
+   (10 s to draw each other, at the same time) and relay (a story, a few words
+   each, in turns). */
 
-const KINDS = ["swipe", "whomore", "sync", "love", "draw"];
-const NAME_KEY = { swipe: "gLiveSwipeName", whomore: "gLiveWhoName", sync: "gSyncName", love: "gLoveName", draw: "gDrawName" };
+const KINDS = ["swipe", "whomore", "sync", "love", "draw", "portrait", "relay"];
+const NAME_KEY = {
+  swipe: "gLiveSwipeName",
+  whomore: "gLiveWhoName",
+  sync: "gSyncName",
+  love: "gLoveName",
+  draw: "gDrawName",
+  portrait: "gLivePortraitName",
+  relay: "gLiveRelayName",
+};
 const CODE_RE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/;
 const POLL_MS = 1000;
 
@@ -210,6 +222,8 @@ export default function LiveGame() {
 
   const props = { room, st, t, b, offset, poll, leave, again: () => create(st.kind) };
   if (st.kind === "draw") return <DrawRun {...props} title={title} />;
+  if (st.kind === "portrait") return <PortraitRun {...props} title={title} />;
+  if (st.kind === "relay") return <RelayRun {...props} title={title} />;
   return <TimedRun {...props} title={title} />;
 }
 
@@ -478,6 +492,182 @@ function TimedResult({ st, t, b, leave, again, title }) {
   );
 }
 
+/* ── Portrait: both draw each other for 10 s, at the same time ─── */
+
+function PortraitRun({ room, st, t, offset, leave, again, title }) {
+  const strokes = useRef([]);
+  const [upload, setUpload] = useState("idle"); // idle | sending | sent | failed
+  const [mineLocal, setMineLocal] = useState(null);
+  const now = Date.now() + offset.current;
+  const ends = st.startAt + st.seconds * 1000;
+  const phase = now < st.startAt ? "count" : now < ends ? "draw" : "up";
+
+  // Time's up: send the drawing once (one retry), keeping a copy to show.
+  useEffect(() => {
+    if (phase !== "up" || upload !== "idle") return;
+    const data = compactPathData(strokes.current) || "M0 0";
+    setMineLocal(data);
+    setUpload("sending");
+    (async () => {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          await liveAnswer(room.code, room.token, 0, data);
+          setUpload("sent");
+          return;
+        } catch {
+          await new Promise((r) => setTimeout(r, 900));
+        }
+      }
+      setUpload("failed");
+    })();
+  }, [phase, upload, room]);
+
+  if (st.done) {
+    const again2 = st.role === "host" ? again : leave;
+    const mine = st.mine?.[0] || mineLocal;
+    const theirs = st.theirs?.[0] || null;
+    return (
+      <ResultShell title={title} t={t} leave={leave} again={again2}>
+        <PortraitResult
+          drawings={[
+            { data: theirs, caption: t.ptTheyDrewYou },
+            { data: mine, caption: t.ptYouDrewThem },
+          ]}
+        />
+      </ResultShell>
+    );
+  }
+
+  const secs = phase === "count" ? Math.max(1, Math.ceil((st.startAt - now) / 1000)) : Math.max(0, Math.ceil((ends - now) / 1000));
+  return (
+    <PlayShell title={title} scroll={false}>
+      <Text style={styles.status}>{phase === "up" ? (upload === "failed" ? t.plErrNet : t.ptWaitPartner) : t.ptDrawPartner}</Text>
+      <Text style={styles.timer}>{phase === "count" ? `${t.liveReady} ${secs}` : t.portraitTime.replace("{s}", String(secs))}</Text>
+      <View style={{ alignItems: "center", gap: 10 }}>
+        <DrawPad size={300} disabled={phase !== "draw"} onChange={(s) => (strokes.current = s)} />
+        {phase === "up" && upload !== "failed" && <ActivityIndicator color={C.pinkText} />}
+      </View>
+    </PlayShell>
+  );
+}
+
+/* ── Word relay: a story, a few words each; host writes first ──── */
+
+function RelayRun({ room, st, t, poll, leave, again, title }) {
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const [copied, setCopied] = useState(false);
+  const story = st.story || [];
+  const turn = story.findIndex((x) => !x);
+  const writer = (i) => (i % 2 === 0 ? "host" : "guest");
+  const myTurn = turn >= 0 && writer(turn) === st.role;
+  const written = story.filter(Boolean);
+
+  const add = async () => {
+    const w = draft.trim();
+    if (!w || busy || !myTurn) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      await liveAnswer(room.code, room.token, turn, w);
+      setDraft("");
+      await poll();
+    } catch {
+      setErr(t.plErrNet);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const end = async () => {
+    setBusy(true);
+    try {
+      await liveEnd(room.code, room.token);
+      await poll();
+    } catch {
+      // Try again.
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copy = async () => {
+    try {
+      await Clipboard.setStringAsync(written.join(" "));
+      setCopied(true);
+    } catch {
+      // Clipboard unavailable.
+    }
+  };
+
+  const storyCard = (
+    <View style={[playStyles.card, { minHeight: 140 }]}>
+      <Text style={styles.storyText}>
+        {story.map((x, i) =>
+          x ? (
+            <Text key={i} style={writer(i) === st.role ? null : styles.storyThem}>
+              {i ? " " : ""}
+              {x}
+            </Text>
+          ) : null
+        )}
+        {!written.length && <Text style={{ color: C.inkSoft }}>…</Text>}
+      </Text>
+    </View>
+  );
+
+  if (st.done || turn === -1) {
+    const again2 = st.role === "host" ? again : leave;
+    return (
+      <ResultShell title={title} t={t} leave={leave} again={again2}>
+        {storyCard}
+        <Pressable onPress={copy} style={styles.shareBtn} hitSlop={8} accessibilityRole="button">
+          <Copy size={15} color={C.pinkText} />
+          <Text style={styles.shareLabel}>{copied ? `✓ ${t.relayCopy}` : t.relayCopy}</Text>
+        </Pressable>
+      </ResultShell>
+    );
+  }
+
+  return (
+    <PlayShell title={title}>
+      <Text style={playStyles.kicker}>{t.ptRelayLeft.replace("{n}", String(story.length - written.length))}</Text>
+      {storyCard}
+      {myTurn ? (
+        <View style={styles.addRow}>
+          <TextInput
+            value={draft}
+            onChangeText={(v) => setDraft(v.slice(0, 60))}
+            placeholder={t.relayPh}
+            placeholderTextColor={C.inkSoft}
+            style={[styles.input, { flex: 1 }]}
+            autoFocus
+            blurOnSubmit={false}
+            returnKeyType="done"
+            onSubmitEditing={add}
+          />
+          <Pressable onPress={add} style={[styles.addBtn, (!draft.trim() || busy) && { opacity: 0.5 }]} accessibilityRole="button">
+            <Text style={styles.addLabel}>{t.relayAdd}</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <View style={{ alignItems: "center", gap: 10, paddingTop: 6 }}>
+          <ActivityIndicator color={C.pinkText} />
+          <Text style={styles.status}>{t.ptRelayWait}</Text>
+        </View>
+      )}
+      {!!err && <Text style={styles.error}>{err}</Text>}
+      {written.length >= 2 && (
+        <Pressable onPress={end} disabled={busy} style={[styles.shareBtn, { alignSelf: "center" }]} hitSlop={8} accessibilityRole="button">
+          <Flag size={15} color={C.inkSoft} />
+          <Text style={[styles.shareLabel, { color: C.inkSoft }]}>{t.ptRelayEnd}</Text>
+        </Pressable>
+      )}
+    </PlayShell>
+  );
+}
+
 /* ── Draw & guess: rounds alternate; host draws first ─────────── */
 
 function DrawRun({ room, st, t, b, poll, leave, again, title }) {
@@ -655,5 +845,7 @@ const styles = StyleSheet.create({
   rowLine: { fontFamily: fonts.bodyRegular, fontSize: 15.5, lineHeight: 22, color: C.ink },
   rowWho: { fontFamily: fonts.bodyExtraBold, fontSize: 14, color: C.inkSoft },
   correct: { fontFamily: fonts.bodyExtraBold, fontSize: 14, color: C.pinkText },
+  storyText: { fontFamily: fonts.bodyRegular, fontSize: 18, lineHeight: 30, color: C.ink },
+  storyThem: { color: "#5E8152" },
   prevLine: { fontFamily: fonts.bodyBold, fontSize: 14, lineHeight: 20, color: C.inkSoft },
 });

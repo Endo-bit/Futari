@@ -4,6 +4,7 @@ import { useRouter, useFocusEffect } from "expo-router";
 import { Send } from "lucide-react-native";
 import { C, fonts } from "../../lib/theme";
 import { useApp } from "../../lib/appState";
+import { landedSelfPlanes } from "../../lib/selfPlanes";
 
 /* "A paper plane seems to have landed. Want to check it?" — shown on Home
    while a plane from the partner is waiting, re-checked whenever Home comes
@@ -13,16 +14,18 @@ export default function PlaneInbox() {
   const { t, api, me, isDemo } = useApp();
   const [count, setCount] = useState(0);
   const [dismissed, setDismissed] = useState(false);
+  const [selfOnly, setSelfOnly] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
-      if (!me?.pairId || isDemo) return;
       let live = true;
       setDismissed(false);
-      api
-        .planeInbox()
-        .then((list) => live && setCount(Array.isArray(list) ? list.length : 0))
-        .catch(() => {});
+      const fromPartner = me?.pairId && !isDemo ? api.planeInbox().catch(() => []) : Promise.resolve([]);
+      Promise.all([landedSelfPlanes().catch(() => []), fromPartner]).then(([mine, theirs]) => {
+        if (!live) return;
+        setCount(mine.length + (Array.isArray(theirs) ? theirs.length : 0));
+        setSelfOnly(mine.length > 0 && !(Array.isArray(theirs) && theirs.length));
+      });
       return () => {
         live = false;
       };
@@ -37,7 +40,7 @@ export default function PlaneInbox() {
           <Send size={18} color="#fff" />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.title}>{t.plArrived}</Text>
+          <Text style={styles.title}>{selfOnly ? t.spArrived : t.plArrived}</Text>
           <Text style={styles.body}>{t.plArrivedAsk}</Text>
         </View>
       </View>

@@ -46,7 +46,7 @@ export default function DeepLinkHandler() {
       else router.push("/play");
       return;
     }
-    if (typeof target === "string" && /^futari:\/\/play(\/(type|swipe|match|memory|capsule|bingo|deep|truthdare|relay|portrait|future|live))?$/.test(target)) {
+    if (typeof target === "string" && /^futari:\/\/play(\/(type|swipe|match|memory|capsule|bingo|deep|truthdare|relay|portrait|future|live|inbox))?$/.test(target)) {
       handledResponse.current = id;
       router.push(target.replace("futari://", "/"));
       return;

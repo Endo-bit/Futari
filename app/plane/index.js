@@ -11,17 +11,19 @@ import { PlayButton } from "../../components/play/PlayShell";
 import { C, fonts } from "../../lib/theme";
 import { useApp, fromIso } from "../../lib/appState";
 import { pageTitle } from "../../lib/format";
+import { landedSelfPlanes, openSelfPlane } from "../../lib/selfPlanes";
 import { track } from "../../lib/analytics";
 import { EV } from "../../lib/events";
 
 /* A paper plane landing: it glides in, waits to be tapped, and unfolds into
-   the page your partner tore out for you. Several waiting planes are opened
-   one after another. */
+   the page your partner tore out for you — or, for a plane thrown from the
+   personal diary, the page your past self sent ahead. Several waiting planes
+   are opened one after another, your own ones first. */
 
 export default function ReceivePlane() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { t, lang, api, partnerName } = useApp();
+  const { t, lang, api, partnerName, me, isDemo } = useApp();
   const [inbox, setInbox] = useState(null);
   const [phase, setPhase] = useState("landing"); // landing → waiting → unfolding → open
   const [stage, setStage] = useState(3);
@@ -47,13 +49,17 @@ export default function ReceivePlane() {
   };
 
   useEffect(() => {
-    api
-      .planeInbox()
-      .then((list) => {
-        setInbox(list);
-        if (list.length) land();
-      })
-      .catch(() => setInbox([]));
+    let live = true;
+    const fromPartner = me?.pairId && !isDemo ? api.planeInbox().catch(() => []) : Promise.resolve([]);
+    Promise.all([landedSelfPlanes().catch(() => []), fromPartner]).then(([mine, theirs]) => {
+      if (!live) return;
+      const list = [...mine.map((p) => ({ id: p.id, dateIso: p.dateIso, self: true })), ...(Array.isArray(theirs) ? theirs : [])];
+      setInbox(list);
+      if (list.length) land();
+    });
+    return () => {
+      live = false;
+    };
   }, []); // eslint-disable-line
 
   const unfold = async () => {
@@ -62,12 +68,12 @@ export default function ReceivePlane() {
     bob.stopAnimation();
     let page;
     try {
-      page = await api.openPlane(inbox[0].id);
+      page = inbox[0].self ? await openSelfPlane(inbox[0].id) : await api.openPlane(inbox[0].id);
     } catch {
       setPhase("waiting");
       return;
     }
-    track(EV.PLANE_OPENED);
+    track(EV.PLANE_OPENED, { from: inbox[0].self ? "self" : "partner" });
     for (const s of [2, 1, 0]) {
       await new Promise((r) => setTimeout(r, 220));
       setStage(s);
@@ -113,7 +119,7 @@ export default function ReceivePlane() {
           <>
             <ScrollView contentContainerStyle={styles.content}>
               <Animated.View style={{ opacity: reveal, transform: [{ translateY: reveal.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }], gap: 12 }}>
-                <Text style={styles.from}>{t.plFrom.replace("{n}", from)}</Text>
+                <Text style={styles.from}>{opened.self ? t.spFromPast : t.plFrom.replace("{n}", from)}</Text>
                 <Text style={styles.date}>{pageTitle(fromIso(opened.dateIso), t, lang)}</Text>
                 {!!opened.page?.prompt && <Text style={styles.prompt}>{opened.page.prompt}</Text>}
                 <PairFieldCards entry={opened.page} t={t} />
@@ -125,7 +131,7 @@ export default function ReceivePlane() {
           </>
         ) : inbox.length ? (
           <Pressable style={styles.stage} onPress={unfold} accessibilityRole="button" accessibilityLabel={t.plOpenHint}>
-            <Text style={styles.title}>{t.plArrived}</Text>
+            <Text style={styles.title}>{inbox[0]?.self ? t.spArrived : t.plArrived}</Text>
             <Animated.View style={phase === "unfolding" ? null : planeStyle}>
               <PaperStage stage={stage} width={stage === 3 ? 170 : 220} />
             </Animated.View>

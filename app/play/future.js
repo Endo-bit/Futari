@@ -1,50 +1,30 @@
 import { useState } from "react";
 import { View, Text, Pressable, TextInput, StyleSheet } from "react-native";
-import { useRouter } from "expo-router";
-import { Send } from "lucide-react-native";
-import PlayShell, { PlayButton, playStyles } from "../../components/play/PlayShell";
+import PlayShell, { playStyles } from "../../components/play/PlayShell";
+import SendButtons from "../../components/play/SendButtons";
 import { C, fonts } from "../../lib/theme";
 import { useApp } from "../../lib/appState";
 import { bank } from "../../lib/play/banks";
 import { cardText, pickCards } from "../../lib/play/rules";
-import { sendPlayLink } from "../../lib/play/links";
+import { useSendGame } from "../../lib/play/useSendGame";
 
 /* "Us, in the future": three prompts, a prediction for each, sealed until a
-   day one, three or five years from now. The partner writes theirs in the
-   browser; both open on the same day (shown in /play/link). */
+   day one, three or five years from now. Paired, it goes to the partner in
+   Futari; otherwise as a link. Both open on the same day (in /play/link). */
 
 const YEARS = [1, 3, 5];
 const DAY = 864e5;
 
 export default function FutureGame() {
-  const router = useRouter();
-  const { t, lang, showToast } = useApp();
+  const { t, lang } = useApp();
+  const game = useSendGame();
   const b = bank(lang);
   const [cards] = useState(() => pickCards({ size: b.future.length, count: 3 }));
   const [texts, setTexts] = useState(["", "", ""]);
   const [years, setYears] = useState(1);
-  const [busy, setBusy] = useState(false);
   const ready = texts.every((x) => x.trim());
-
-  const send = async () => {
-    if (!ready || busy) return;
-    setBusy(true);
-    try {
-      const code = await sendPlayLink({
-        kind: "future",
-        lang,
-        cards,
-        answers: texts.map((x) => x.trim()),
-        openAt: Date.now() + years * 365 * DAY,
-        message: t.fuShareMsg,
-      });
-      router.push({ pathname: "/play/link", params: { code } });
-    } catch {
-      showToast(t.plErrNet, "info");
-    } finally {
-      setBusy(false);
-    }
-  };
+  // openAt is fixed when the button is pressed (built fresh on every render).
+  const payload = { kind: "future", lang, cards, answers: texts.map((x) => x.trim()), openAt: Date.now() + years * 365 * DAY, message: t.fuShareMsg };
 
   const yearLabel = { 1: t.fu1y, 3: t.fu3y, 5: t.fu5y };
 
@@ -52,7 +32,7 @@ export default function FutureGame() {
     <PlayShell
       title={t.gFutureName}
       sub={t.fuWrite}
-      footer={<PlayButton label={t.fuSend} onPress={send} disabled={!ready || busy} icon={<Send size={18} color={ready && !busy ? "#fff" : C.inkSoft} />} />}
+      footer={<SendButtons game={game} payload={payload} disabled={!ready} t={t} linkLabel={t.fuSend} />}
     >
       {cards.map((id, k) => (
         <View key={id} style={[playStyles.card, { gap: 8 }]}>

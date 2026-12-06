@@ -9,7 +9,7 @@ import { useApp } from "../../lib/appState";
 import { playContent, TYPE_MATCH } from "../../lib/play/content";
 import { scoreLoveType } from "../../lib/play/logic";
 import { getTypeResult, saveTypeResult, saveTypeAnswers, getTypeAnswers } from "../../lib/play/store";
-import { sendPlayLink } from "../../lib/play/links";
+import { useSendGame } from "../../lib/play/useSendGame";
 import { shareCardImage } from "../../lib/play/share";
 import { track } from "../../lib/analytics";
 import { EV } from "../../lib/events";
@@ -46,6 +46,7 @@ export default function LoveTypeQuiz() {
   const [result, setResult] = useState(null);
   const [hearts, setHearts] = useState(false);
   const [busy, setBusy] = useState(false);
+  const game = useSendGame();
   const fade = useRef(new Animated.Value(1)).current;
   const cardRef = useRef(null);
 
@@ -101,22 +102,14 @@ export default function LoveTypeQuiz() {
   // The partner takes the same quiz in a browser; both types and a % come
   // back in /play/link. Needs this phone's answers — a result saved by 1.0.8
   // has none, so that means taking the quiz again first.
-  const askPartner = async () => {
+  const askPartner = async (how) => {
     const saved = await getTypeAnswers();
     if (!Array.isArray(saved) || saved.length !== total) {
       restart();
       return;
     }
-    setBusy(true);
-    try {
-      const code = await sendPlayLink({ kind: "lovetype", lang, answers: saved, message: t.ltShareMsg });
-      track(EV.GAME_SHARED, { game: "type", as: "link" });
-      router.push({ pathname: "/play/link", params: { code } });
-    } catch {
-      showToast(t.plErrNet, "info");
-    } finally {
-      setBusy(false);
-    }
+    track(EV.GAME_SHARED, { game: "type", as: how === "link" ? "link" : "in_app" });
+    await game.send({ kind: "lovetype", lang, answers: saved, message: t.ltShareMsg }, how);
   };
 
   if (result) {
@@ -125,7 +118,14 @@ export default function LoveTypeQuiz() {
         footer={
           <>
             <PlayButton label={t.plShare} onPress={shareImage} disabled={busy} icon={<Share2 size={18} color="#fff" />} />
-            <PlayButton label={t.plTypeAskPartner} onPress={askPartner} disabled={busy} tone="ghost" />
+            {game.paired ? (
+              <>
+                <PlayButton label={t.sgToPartner.replace("{n}", game.partnerName)} onPress={() => askPartner("partner")} disabled={busy || game.busy} tone="ghost" />
+                <PlayButton label={t.sgAsLink} onPress={() => askPartner("link")} disabled={busy || game.busy} tone="ghost" />
+              </>
+            ) : (
+              <PlayButton label={t.plTypeAskPartner} onPress={() => askPartner("link")} disabled={busy || game.busy} tone="ghost" />
+            )}
           </>
         }
       >

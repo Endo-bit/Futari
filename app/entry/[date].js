@@ -1,7 +1,8 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { View, Text, Pressable, ScrollView, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useLocalSearchParams, useRouter, Redirect } from "expo-router";
+import { useLocalSearchParams, useRouter, Redirect, useFocusEffect } from "expo-router";
 import { useAuth } from "../../lib/auth";
 import { ChevronLeft, Moon, Smile, Meh, Heart, Smile as SmileIcon, Clover, Share2, Send, PenLine } from "lucide-react-native";
 import PaperBg from "../../components/PaperBg";
@@ -15,6 +16,7 @@ import { track } from "../../lib/analytics";
 import { EV } from "../../lib/events";
 import { useApp, fromIso } from "../../lib/appState";
 import { pageTitle } from "../../lib/format";
+import { planeSentKey } from "../../lib/selfPlanes";
 import { promptFor, quizFor } from "../../lib/dailyContent";
 
 function ReactionIcons({ ids }) {
@@ -45,6 +47,14 @@ export default function EntryDetail() {
   const router = useRouter();
   const { isSignedIn, isLoaded } = useAuth();
   const { t, lang, getEntry, mode, spaceId, isPremium, me, refreshMe, partnerName, myName, describeQuizChoice, api, freeRevealsLeft } = useApp();
+  // The personal diary's planes fly to your future self; the shared one's to your partner.
+  const planeToSelf = mode !== "pair";
+  const [planeSent, setPlaneSent] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      AsyncStorage.getItem(planeSentKey(spaceId, date)).then((x) => setPlaneSent(x === "1")).catch(() => {});
+    }, [spaceId, date])
+  );
   const insets = useSafeAreaInsets();
 
   const e = getEntry(date);
@@ -118,11 +128,13 @@ export default function EntryDetail() {
             <Share2 size={17} color={C.pinkText} />
           </Pressable>
         )}
-        {wroteSomething && !!me?.pairId && (
+        {wroteSomething && (planeToSelf || !!me?.pairId) && (
           <Pressable
-            onPress={() => router.push({ pathname: "/plane/send", params: { date, spaceId } })}
-            style={[styles.shareBtn, { marginLeft: 8 }]}
-            accessibilityLabel={t.plSendPlane}
+            disabled={planeSent}
+            onPress={() => router.push({ pathname: "/plane/send", params: { date, spaceId, ...(planeToSelf ? { self: "1" } : {}) } })}
+            style={[styles.shareBtn, { marginLeft: 8 }, planeSent && { opacity: 0.4 }]}
+            accessibilityLabel={planeToSelf ? t.spSend : t.plSendPlane}
+            accessibilityState={{ disabled: planeSent }}
           >
             <Send size={17} color={C.pinkText} />
           </Pressable>

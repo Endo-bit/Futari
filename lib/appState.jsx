@@ -22,6 +22,7 @@ import {
   setWidgetSpecialDayId,
   syncWidget,
 } from "./widgets";
+import { getWidgetPortrait, saveWidgetPortrait } from "./portraitWidget";
 
 const EMPTY = { happy: "", mind: "", mindTag: "us", next: "", mood: null, promptAnswer: "", quizChoice: null, prompt: "", quizQuestion: "" };
 
@@ -271,6 +272,20 @@ export function AppStateProvider({ children }) {
     setWidgetModeState(m);
     setWidgetMode(m);
   }, []);
+  /* A portrait drawn in the games can be put on the widget (mode "portrait"). */
+  const [widgetPortrait, setWidgetPortraitState] = useState(null);
+  useEffect(() => {
+    getWidgetPortrait().then(setWidgetPortraitState);
+  }, []);
+  const putPortraitOnWidget = useCallback(
+    async (viewRef, label) => {
+      const saved = await saveWidgetPortrait(viewRef, label);
+      setWidgetPortraitState(saved);
+      chooseWidgetMode("portrait");
+      return saved;
+    },
+    [chooseWidgetMode]
+  );
   const chooseWidgetSpecialDay = useCallback((id) => {
     setWidgetSpecialDayIdState(id);
     setWidgetSpecialDayId(id);
@@ -289,8 +304,9 @@ export function AppStateProvider({ children }) {
       appMode: mode,
       specialDays,
       partnerName,
+      portrait: widgetPortrait,
     });
-  }, [widgetMode, widgetSpecialDayId, t, todayIso, entries, pairToday, me, mode, specialDays, partnerName]);
+  }, [widgetMode, widgetSpecialDayId, t, todayIso, entries, pairToday, me, mode, specialDays, partnerName, widgetPortrait]);
 
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
@@ -356,6 +372,7 @@ export function AppStateProvider({ children }) {
     plan, freeRevealsLeft, waitingPages,
     trialActive, trialAvailable, trialDaysLeft, trialDayIndex, trialEndsAt,
     widgetMode, chooseWidgetMode, widgetSpecialDayId, chooseWidgetSpecialDay,
+    widgetPortrait, putPortraitOnWidget,
     toast, showToast,
     openTutorial, demo,
     isDemo: false,

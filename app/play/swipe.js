@@ -9,7 +9,8 @@ import { bank, splitPair } from "../../lib/play/banks";
 import { cardText, pickCards } from "../../lib/play/rules";
 import { getRecentCards, rememberCards, saveSwipeAnswers } from "../../lib/play/store";
 import { useAdultMode } from "../../lib/play/adult";
-import { sendPlayLink } from "../../lib/play/links";
+import { useSendGame } from "../../lib/play/useSendGame";
+import SendButtons from "../../components/play/SendButtons";
 import { track } from "../../lib/analytics";
 import { EV } from "../../lib/events";
 
@@ -85,23 +86,8 @@ export default function SwipeGame() {
     })
   ).current;
 
-  const send = async () => {
-    setBusy(true);
-    try {
-      const code = await sendPlayLink({
-        kind: who ? "whomore" : "thisorthat",
-        lang,
-        cards,
-        answers,
-        message: who ? t.whoShareMsg : t.plMatchShareMsg,
-      });
-      router.push({ pathname: "/play/link", params: { code } });
-    } catch {
-      showToast(t.plErrNet, "info");
-    } finally {
-      setBusy(false);
-    }
-  };
+  const game = useSendGame();
+  const payload = { kind: who ? "whomore" : "thisorthat", lang, cards, answers, message: who ? t.whoShareMsg : t.plMatchShareMsg };
 
   const title = who ? t.gWhoName : t.plSwipeName;
 
@@ -121,7 +107,7 @@ export default function SwipeGame() {
         sub={t.plSwipeDoneBody}
         footer={
           <>
-            <PlayButton label={t.modeLink} onPress={send} disabled={busy} icon={<Send size={18} color="#fff" />} />
+            <SendButtons game={game} payload={payload} t={t} />
             <PlayButton label={t.modeLive} onPress={() => router.push({ pathname: "/play/live", params: { kind: who ? "whomore" : "swipe" } })} tone="ghost" icon={<Zap size={18} color={C.pinkText} />} />
           </>
         }

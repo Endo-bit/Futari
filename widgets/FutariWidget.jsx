@@ -1,11 +1,13 @@
-import { Text, VStack, HStack } from "@expo/ui/swift-ui";
+import { Text, VStack, HStack, Image } from "@expo/ui/swift-ui";
 import {
+  aspectRatio,
   containerBackground,
   font,
   foregroundColor,
   lineLimit,
   minimumScaleFactor,
   multilineTextAlignment,
+  resizable,
   widgetURL,
 } from "@expo/ui/swift-ui/modifiers";
 import { createWidget } from "expo-widgets";
@@ -23,7 +25,8 @@ import { createWidget } from "expo-widgets";
      title  the main line (a prompt, a question, the partner's plan)
      body   an optional second line
      value  a big number for the countdown modes ("312")
-     unit   what the number counts ("days")  */
+     unit   what the number counts ("days")
+     image  a file in the app group: a portrait drawn in the games  */
 function FutariWidget(props, environment) {
   "widget";
 
@@ -38,6 +41,7 @@ function FutariWidget(props, environment) {
   const body = props.body || "";
   const value = props.value || "";
   const unit = props.unit || "";
+  const image = props.image || "";
 
   // The Lock Screen renders everything in a single vibrant tint, so these families
   // get their own tighter layouts and no colour of their own.
@@ -75,6 +79,17 @@ function FutariWidget(props, environment) {
   }
 
   const isSmall = family === "systemSmall";
+
+  if (image) {
+    return (
+      <VStack spacing={3} modifiers={[containerBackground("#FFFFFF", "widget"), widgetURL("futari://play/portrait")]}>
+        <Image uiImage={image} modifiers={[resizable(), aspectRatio({ contentMode: "fit" })]} />
+        {!isSmall && !!label && (
+          <Text modifiers={[font({ size: 11, weight: "heavy" }), foregroundColor(pinkText), lineLimit(1)]}>{label}</Text>
+        )}
+      </VStack>
+    );
+  }
 
   return (
     <VStack

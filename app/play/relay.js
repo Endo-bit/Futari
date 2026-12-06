@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { View, Text, TextInput, Pressable, StyleSheet } from "react-native";
 import * as Clipboard from "expo-clipboard";
-import { Copy, RefreshCw } from "lucide-react-native";
+import { useRouter } from "expo-router";
+import { Copy, RefreshCw, Zap } from "lucide-react-native";
 import PlayShell, { PlayButton, playStyles } from "../../components/play/PlayShell";
 import { C, fonts } from "../../lib/theme";
 import { useApp } from "../../lib/appState";
@@ -12,6 +13,7 @@ import { useApp } from "../../lib/appState";
 const MAX_PARTS = 60;
 
 export default function RelayStory() {
+  const router = useRouter();
   const { t, showToast } = useApp();
   const [parts, setParts] = useState([]); // { p: 0|1, text }
   const [draft, setDraft] = useState("");
@@ -43,7 +45,9 @@ export default function RelayStory() {
           <>
             <PlayButton label={t.relayCopy} onPress={copy} tone="ghost" icon={<Copy size={18} color={C.pinkText} />} />
           </>
-        ) : null
+        ) : (
+          <PlayButton label={t.ptLive} onPress={() => router.push({ pathname: "/play/live", params: { kind: "relay" } })} tone="ghost" icon={<Zap size={18} color={C.pinkText} />} />
+        )
       }
     >
       <View style={[playStyles.card, styles.story]}>

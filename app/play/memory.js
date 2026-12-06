@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { View, Text, Pressable, TextInput, StyleSheet } from "react-native";
-import { useRouter } from "expo-router";
-import { Send, Shuffle } from "lucide-react-native";
-import PlayShell, { PlayButton, playStyles } from "../../components/play/PlayShell";
+import { Shuffle } from "lucide-react-native";
+import PlayShell, { playStyles } from "../../components/play/PlayShell";
+import SendButtons from "../../components/play/SendButtons";
 import { C, fonts } from "../../lib/theme";
 import { useApp } from "../../lib/appState";
 import { playContent } from "../../lib/play/content";
-import { sendPlayLink } from "../../lib/play/links";
+import { useSendGame } from "../../lib/play/useSendGame";
 
 /* "How well do you know me?": choose how many questions (1–5), use the
    suggested ones or write your own, and for each choose multiple choice
@@ -29,12 +29,11 @@ function pickQuestions(bank, n, avoid = []) {
 const blank = (src) => ({ src, custom: null, mode: "choice", right: "", w1: "", w2: "" });
 
 export default function MemoryQuiz() {
-  const router = useRouter();
-  const { t, lang, showToast } = useApp();
+  const { t, lang } = useApp();
+  const game = useSendGame();
   const bank = playContent(lang).memoryBank;
   const [count, setCount] = useState(3);
   const [items, setItems] = useState(() => pickQuestions(bank, 5).map((i) => blank(i)));
-  const [busy, setBusy] = useState(false);
 
   const qOf = (it) => (it.custom !== null ? it.custom : bank[it.src] ?? "");
   const shown = items.slice(0, count);
@@ -56,28 +55,18 @@ export default function MemoryQuiz() {
   };
   const ready = shown.every(valid);
 
-  const send = async () => {
-    if (!ready || busy) return;
-    setBusy(true);
-    try {
-      const quiz = shown.map((it) =>
+  const quiz = ready
+    ? shown.map((it) =>
         it.mode === "text"
           ? { q: qOf(it).trim(), mode: "text", right: it.right.trim() }
           : { q: qOf(it).trim(), mode: "choice", right: it.right.trim(), wrong: [it.w1.trim(), it.w2.trim()] }
-      );
-      const code = await sendPlayLink({ kind: "memory", lang, quiz, message: t.plMemShareMsg });
-      router.push({ pathname: "/play/link", params: { code } });
-    } catch {
-      showToast(t.plErrNet, "info");
-    } finally {
-      setBusy(false);
-    }
-  };
+      )
+    : null;
 
   return (
     <PlayShell
       title={t.plMemoryName}
-      footer={<PlayButton label={t.plMemMake} onPress={send} disabled={!ready || busy} icon={<Send size={18} color={ready && !busy ? "#fff" : C.inkSoft} />} />}
+      footer={<SendButtons game={game} payload={{ kind: "memory", lang, quiz, message: t.plMemShareMsg }} disabled={!ready} t={t} linkLabel={t.plMemMake} />}
     >
       <Text style={playStyles.kicker}>{t.memCount}</Text>
       <View style={styles.counts}>

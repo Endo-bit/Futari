@@ -3,17 +3,28 @@
     "name": "Futari",
     "slug": "FutariMobile",
     "scheme": "futari",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.futarimobile.app",
-      "buildNumber": "60",
+      "buildNumber": "61",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "CFBundleLocalizations": ["en", "es", "fr", "de", "it", "ja", "pt-BR", "zh-Hans", "id", "ko"]
+        "CFBundleLocalizations": [
+          "en",
+          "es",
+          "fr",
+          "de",
+          "it",
+          "ja",
+          "pt-BR",
+          "zh-Hans",
+          "id",
+          "ko"
+        ]
       },
       "usesAppleSignIn": true
     },
@@ -72,7 +83,8 @@
         {
           "iosUrlScheme": "com.googleusercontent.apps.902681202450-sjeb3abi54gt9q5lrs72f70gh4a5n6o8"
         }
-      ]
+      ],
+      "expo-web-browser"
     ],
     "extra": {
       "router": {},

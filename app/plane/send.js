@@ -8,18 +8,30 @@ import PaperBg from "../../components/PaperBg";
 import { PaperStage } from "../../components/plane/PaperShapes";
 import { C, fonts } from "../../lib/theme";
 import { useApp } from "../../lib/appState";
+import { planeSentKey, sendSelfPlane } from "../../lib/selfPlanes";
 import { track } from "../../lib/analytics";
 import { EV } from "../../lib/events";
 
 /* Sending a paper plane, done with the hands rather than a button:
    swipe across the top of the page to tear it out, swipe down three times to
    fold it, then flick it up and away. The page is only sent once it has left
-   the screen; if that fails it comes back, folded, to be thrown again. */
+   the screen; if that fails it comes back, folded, to be thrown again.
+
+   From the shared diary the plane flies to the partner. From the personal
+   diary (`self`) it flies to your future self and lands back on this phone
+   on the day you pick. */
 
 const FOLDS = 3;
+const WHEN = [
+  { months: 1, key: "plCap1m" },
+  { months: 6, key: "plCap6m" },
+  { months: 12, key: "plCap1y" },
+];
 
 export default function SendPlane() {
-  const { date, spaceId } = useLocalSearchParams();
+  const { date, spaceId, self } = useLocalSearchParams();
+  const toSelf = self === "1";
+  const [months, setMonths] = useState(6);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t, api, getEntry, partnerName, showToast } = useApp();
@@ -61,28 +73,31 @@ export default function SendPlane() {
     });
   };
 
+  const sentKey = planeSentKey(spaceId, date);
   const doThrow = () => {
     setError(null);
     setP("flying");
     Animated.timing(fly, { toValue: 1, duration: 950, easing: Easing.in(Easing.quad), useNativeDriver: true }).start();
     const started = Date.now();
-    api
-      .sendPlane(String(spaceId || ""), String(date || ""))
+    const sending = toSelf
+      ? sendSelfPlane({ dateIso: String(date || ""), spaceId: String(spaceId || ""), entry, months, t: { spLanded: t.spLanded } })
+      : api.sendPlane(String(spaceId || ""), String(date || ""));
+    sending
       .then(() => {
-        track(EV.PLANE_SENT);
-        AsyncStorage.setItem(`futari_plane_sent_${String(date || "")}`, "1").catch(() => {});
+        track(EV.PLANE_SENT, { to: toSelf ? "self" : "partner", months: toSelf ? months : undefined });
+        AsyncStorage.setItem(sentKey, "1").catch(() => {});
         setTimeout(() => {
-          showToast(t.plSent.replace("{n}", partnerName), "heart");
+          showToast(toSelf ? t.spSent : t.plSent.replace("{n}", partnerName), "heart");
           router.back();
         }, Math.max(0, 1000 - (Date.now() - started)));
       })
       .catch((err) => {
         // Toasts live in the tab bar's layout, which this screen covers.
         if (err?.message === "ALREADY_SENT") {
-          AsyncStorage.setItem(`futari_plane_sent_${String(date || "")}`, "1").catch(() => {});
+          AsyncStorage.setItem(sentKey, "1").catch(() => {});
           setError(t.pgPlaneSent);
         } else {
-          setError(err?.message === "NOT_PAIRED" ? t.plPlaneNeedsPair : t.plErrNet);
+          setError(err?.message === "NOT_PAIRED" ? t.plPlaneNeedsPair : err?.message === "EMPTY_PAGE" ? t.pgNeedAll : t.plErrNet);
         }
         fly.setValue(0);
         setP("throw");
@@ -106,7 +121,7 @@ export default function SendPlane() {
   const hint =
     phase === "tear" ? t.plTearHint
     : phase === "fold" || (phase === "busy" && stage >= 0 && stage < FOLDS) ? t.plFoldHint.replace("{s}", String(Math.max(0, stage) + 1)).replace("{t}", String(FOLDS))
-    : phase === "throw" ? t.plThrowHint.replace("{n}", partnerName)
+    : phase === "throw" ? (toSelf ? t.spThrowHint : t.plThrowHint.replace("{n}", partnerName))
     : "";
 
   const tearTransform = [
@@ -147,6 +162,24 @@ export default function SendPlane() {
           )}
         </View>
 
+        {toSelf && phase !== "flying" && (
+          <View style={styles.whenWrap}>
+            <Text style={styles.whenLabel}>{t.spWhen}</Text>
+            <View style={styles.whenRow}>
+              {WHEN.map((w) => (
+                <Pressable
+                  key={w.months}
+                  onPress={() => setMonths(w.months)}
+                  style={[styles.when, months === w.months && styles.whenOn]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: months === w.months }}
+                >
+                  <Text style={[styles.whenText, months === w.months && { color: "#fff" }]}>{t[w.key]}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        )}
         {!!error && <Text style={styles.error}>{error}</Text>}
         <Text style={styles.hint}>{hint}</Text>
         {phase === "tear" && <Text style={styles.arrows}>⟵ ⟶</Text>}
@@ -167,5 +200,11 @@ const styles = StyleSheet.create({
   line: { fontFamily: fonts.bodyRegular, fontSize: 15.5, lineHeight: 23, color: C.ink },
   hint: { fontFamily: fonts.bodyBold, fontSize: 16, lineHeight: 23, color: C.inkSoft, textAlign: "center", minHeight: 46 },
   error: { fontFamily: fonts.bodyBold, fontSize: 15, color: "#B0413E", textAlign: "center", marginBottom: 8 },
+  whenWrap: { alignItems: "center", gap: 8, marginBottom: 14 },
+  whenLabel: { fontFamily: fonts.bodyExtraBold, fontSize: 13, letterSpacing: 0.8, color: C.pinkText },
+  whenRow: { flexDirection: "row", gap: 8, flexWrap: "wrap", justifyContent: "center" },
+  when: { paddingVertical: 9, paddingHorizontal: 14, borderRadius: 999, backgroundColor: C.card, borderWidth: 1.5, borderColor: C.cardBorder },
+  whenOn: { backgroundColor: C.pinkDeep, borderColor: C.pinkDeep },
+  whenText: { fontFamily: fonts.bodyExtraBold, fontSize: 14.5, color: C.ink },
   arrows: { fontFamily: fonts.bodyBold, fontSize: 24, color: C.pinkText, textAlign: "center", marginTop: 4 },
 });

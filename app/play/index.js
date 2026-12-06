@@ -3,12 +3,13 @@ import { useRouter } from "expo-router";
 import { useAuth } from "../../lib/auth";
 import {
   Sparkles, ArrowLeftRight, Users, Brain, Mail, Grid3x3, ChevronRight, Telescope, Inbox, Zap, Timer, Heart, Pencil,
-  MessageCircle, Dices, BookOpen, Smile, LogIn,
+  MessageCircle, Dices, BookOpen, Smile, LogIn, Gift, PenLine,
 } from "lucide-react-native";
 import PlayShell, { PlayButton } from "../../components/play/PlayShell";
 import AdultToggle from "../../components/play/AdultToggle";
 import { C, fonts } from "../../lib/theme";
 import { useApp } from "../../lib/appState";
+import { useGameInbox } from "../../lib/play/inbox";
 import { track } from "../../lib/analytics";
 import { EV } from "../../lib/events";
 
@@ -41,6 +42,8 @@ const SECTIONS = [
       { id: "live_sync", path: "/play/live", params: { kind: "sync" }, Icon: MessageCircle, tint: SKY, name: "gSyncName", desc: "gSyncDesc" },
       { id: "live_love", path: "/play/live", params: { kind: "love" }, Icon: Heart, tint: PINK, name: "gLoveName", desc: "gLoveDesc" },
       { id: "live_draw", path: "/play/live", params: { kind: "draw" }, Icon: Pencil, tint: SAND, name: "gDrawName", desc: "gDrawDesc" },
+      { id: "live_portrait", path: "/play/live", params: { kind: "portrait" }, Icon: Smile, tint: PINK, name: "gLivePortraitName", desc: "gLivePortraitDesc" },
+      { id: "live_relay", path: "/play/live", params: { kind: "relay" }, Icon: PenLine, tint: SKY, name: "gLiveRelayName", desc: "gLiveRelayDesc" },
       { id: "live_join", path: "/play/live", Icon: LogIn, tint: SAGE, name: "liveJoin" },
     ],
   },
@@ -64,8 +67,10 @@ const SECTIONS = [
 
 export default function PlayHub() {
   const router = useRouter();
-  const { t } = useApp();
+  const { t, partnerName } = useApp();
   const { isSignedIn } = useAuth();
+  const inbox = useGameInbox();
+  const unplayed = (inbox.list || []).filter((g) => !g.answered).length;
 
   const open = (g) => {
     track(EV.GAME_OPENED, { game: g.id, signed_in: !!isSignedIn });
@@ -80,6 +85,18 @@ export default function PlayHub() {
       footer={!isSignedIn ? <PlayButton label={t.plStartDiary} onPress={() => router.replace("/")} /> : null}
     >
       <AdultToggle />
+      {inbox.can && (
+        <Pressable onPress={() => router.push("/play/inbox")} style={({ pressed }) => [styles.row, unplayed > 0 && styles.rowNew, pressed && { opacity: 0.85 }]} accessibilityRole="button">
+          <View style={[styles.icon, { backgroundColor: PINK }]}>
+            <Gift size={22} color={C.pinkText} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.name}>{t.sgInboxTitle.replace("{n}", partnerName)}</Text>
+            <Text style={styles.desc}>{unplayed > 0 ? t.sgInboxNew.replace("{c}", String(unplayed)) : t.sgInboxDesc}</Text>
+          </View>
+          <ChevronRight size={20} color={C.inkSoft} />
+        </Pressable>
+      )}
       {SECTIONS.map((sec) => (
         <View key={sec.title} style={{ gap: 10 }}>
           <Text style={styles.section}>{t[sec.title]}</Text>
@@ -104,6 +121,7 @@ export default function PlayHub() {
 const styles = StyleSheet.create({
   section: { fontFamily: fonts.bodyExtraBold, fontSize: 13, letterSpacing: 1.1, color: C.pinkText, marginTop: 8 },
   rowSmall: { paddingVertical: 10 },
+  rowNew: { borderColor: C.pinkDeep, borderWidth: 1.5 },
   iconSmall: { width: 36, height: 36, borderRadius: 11 },
   row: { flexDirection: "row", alignItems: "center", gap: 14, backgroundColor: C.card, borderRadius: 18, borderWidth: 1, borderColor: C.cardBorder, paddingVertical: 14, paddingHorizontal: 14 },
   icon: { width: 46, height: 46, borderRadius: 14, alignItems: "center", justifyContent: "center" },

@@ -1,3 +1,4 @@
+import { planeSentKey } from "../../lib/selfPlanes";
 import { useState, useRef, useEffect, useCallback } from "react";
 import {
   View, Text, TextInput, Pressable, ScrollView, Keyboard,
@@ -90,7 +91,8 @@ export default function TodayScreen() {
   const complete = draftComplete({ ...draft, ...(promptLive !== null ? { promptAnswer: promptLive } : {}) });
 
   /* One paper plane per page: remembered here, and the server refuses a second. */
-  const planeKey = `futari_plane_sent_${todayIso}`;
+  const planeKey = planeSentKey(spaceId, todayIso);
+  const planeToSelf = mode !== "pair";
   const [planeSent, setPlaneSent] = useState(false);
   useFocusEffect(
     useCallback(() => {
@@ -446,16 +448,16 @@ export default function TodayScreen() {
                     {drafting && !saved && !complete && <Text style={styles.needAll}>{t.pgNeedAll}</Text>}
                   </TutorialTarget>
 
-                  {saved && !!me?.pairId && !touring && (
+                  {saved && (planeToSelf || !!me?.pairId) && !touring && (
                     <Pressable
                       disabled={planeSent}
-                      onPress={() => router.push({ pathname: "/plane/send", params: { date: todayIso, spaceId } })}
+                      onPress={() => router.push({ pathname: "/plane/send", params: { date: todayIso, spaceId, ...(planeToSelf ? { self: "1" } : {}) } })}
                       style={[styles.planeBtn, planeSent && styles.planeBtnOff]}
                       accessibilityRole="button"
                       accessibilityState={{ disabled: planeSent }}
                     >
                       <Send size={17} color={planeSent ? C.inkSoft : C.pinkText} />
-                      <Text style={[styles.planeBtnLabel, planeSent && { color: C.inkSoft }]}>{planeSent ? t.pgPlaneSent : t.plSendPlane}</Text>
+                      <Text style={[styles.planeBtnLabel, planeSent && { color: C.inkSoft }]}>{planeSent ? (planeToSelf ? t.spSentDone : t.pgPlaneSent) : planeToSelf ? t.spSend : t.plSendPlane}</Text>
                     </Pressable>
                   )}
 

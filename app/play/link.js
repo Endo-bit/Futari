@@ -41,8 +41,9 @@ function Pair({ q, mine, theirs, same, t }) {
 }
 
 export default function LinkResult() {
-  const { code } = useLocalSearchParams();
-  const { t, lang, showToast } = useApp();
+  const { code, sent } = useLocalSearchParams();
+  const { t, lang, showToast, me, api, isDemo, partnerName } = useApp();
+  const paired = !!me?.pairId && !isDemo && !!api?.sendGameToPartner;
   const b = bank(lang);
   const [entry, setEntry] = useState(undefined);
   const [res, setRes] = useState(null);
@@ -108,10 +109,27 @@ export default function LinkResult() {
     }
   };
 
+  const inApp = sent === "partner" || !!entry.sentInApp;
+  const sendInApp = async () => {
+    setBusy(true);
+    try {
+      await api.sendGameToPartner(entry.code, entry.ownerToken);
+      await updateMatch(entry.code, { sentInApp: true });
+      setEntry({ ...entry, sentInApp: true });
+    } catch {
+      showToast(t.plErrNet, "info");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const footer = waiting ? (
     <>
       <PlayButton label={t.plMatchRefresh} onPress={refresh} icon={<RefreshCw size={18} color="#fff" />} />
-      <PlayButton label={t.plMatchSend} onPress={() => reshareLink(entry.code, t[SHARE_KEY[kind]] || "{url}")} tone="ghost" icon={<Send size={18} color={C.pinkText} />} />
+      {paired && !inApp && (
+        <PlayButton label={t.sgToPartner.replace("{n}", partnerName)} onPress={sendInApp} disabled={busy} tone="ghost" icon={<Send size={18} color={busy ? C.inkSoft : C.pinkText} />} />
+      )}
+      <PlayButton label={paired ? t.sgAsLink : t.plMatchSend} onPress={() => reshareLink(entry.code, t[SHARE_KEY[kind]] || "{url}")} tone="ghost" icon={<Send size={18} color={C.pinkText} />} />
     </>
   ) : null;
 
@@ -120,7 +138,7 @@ export default function LinkResult() {
     body = (
       <View style={[playStyles.card, { alignItems: "center", gap: 10, paddingVertical: 26 }]}>
         <ActivityIndicator color={C.pinkText} />
-        <Text style={playStyles.soft}>{t.plMatchWaiting}</Text>
+        <Text style={playStyles.soft}>{inApp ? t.sgWaiting.replace("{n}", partnerName) : t.plMatchWaiting}</Text>
       </View>
     );
   } else if (kind === "thisorthat") {
