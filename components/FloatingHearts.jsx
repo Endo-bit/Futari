@@ -3,9 +3,11 @@ import { View, Animated, Easing, StyleSheet } from "react-native";
 import { Heart } from "lucide-react-native";
 import { C } from "../lib/theme";
 
-const COUNT = 12;
+const MAX = 24;
 
-export default function FloatingHearts({ active }) {
+/** `count` (up to 24) hearts float up while `active`. */
+export default function FloatingHearts({ active, count = 12 }) {
+  const COUNT = MAX;
   const values = useRef(Array.from({ length: COUNT }, () => new Animated.Value(0))).current;
 
   useEffect(() => {
@@ -27,7 +29,7 @@ export default function FloatingHearts({ active }) {
 
   return (
     <View style={styles.wrap} pointerEvents="none">
-      {values.map((v, i) => {
+      {values.slice(0, Math.max(1, Math.min(MAX, count))).map((v, i) => {
         const translateY = v.interpolate({ inputRange: [0, 1], outputRange: [0, -540] });
         const opacity = v.interpolate({ inputRange: [0, 0.12, 1], outputRange: [0, 1, 0] });
         const color = i % 3 === 0 ? C.pinkDeep : i % 3 === 1 ? C.pinkText : C.green;

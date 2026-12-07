@@ -2,7 +2,8 @@ import { useState } from "react";
 import { View, Text, Pressable, ActivityIndicator, StyleSheet } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import { Gift, Check, ChevronRight } from "lucide-react-native";
-import PlayShell, { playStyles } from "../../components/play/PlayShell";
+import { useRouter } from "expo-router";
+import PlayShell, { PlayButton, playStyles } from "../../components/play/PlayShell";
 import { C, fonts } from "../../lib/theme";
 import { useApp } from "../../lib/appState";
 import { shareUrl } from "../../lib/play/api";
@@ -16,6 +17,7 @@ import { EV } from "../../lib/events";
 
 export default function GameInbox() {
   const { t, lang, partnerName } = useApp();
+  const router = useRouter();
   const { list, reload } = useGameInbox();
   const [opening, setOpening] = useState(null);
 
@@ -47,7 +49,12 @@ export default function GameInbox() {
   return (
     <PlayShell title={t.sgInboxTitle.replace("{n}", partnerName)}>
       {list === null && <ActivityIndicator color={C.pinkText} />}
-      {list && !list.length && <Text style={playStyles.soft}>{t.sgInboxEmpty.replace("{n}", partnerName)}</Text>}
+      {list && !list.length && (
+        <>
+          <Text style={playStyles.soft}>{t.sgInboxEmpty.replace("{n}", partnerName)}</Text>
+          <PlayButton label={t.sgInboxEmptyCta.replace("{n}", partnerName)} onPress={() => router.replace("/play")} />
+        </>
+      )}
       {(list || []).map((g) => (
         <Pressable key={g.id} onPress={() => open(g)} style={({ pressed }) => [styles.row, !g.answered && styles.rowNew, pressed && { opacity: 0.85 }]} accessibilityRole="button">
           <View style={[styles.icon, g.answered && { backgroundColor: "#E7EFE2" }]}>

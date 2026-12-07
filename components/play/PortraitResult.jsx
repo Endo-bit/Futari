@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View, Text, Pressable, Platform, StyleSheet } from "react-native";
 import { Share2, LayoutGrid } from "lucide-react-native";
 import { DrawingView } from "./DrawPad";
@@ -13,7 +13,7 @@ import { EV } from "../../lib/events";
    to share them as one picture and to put either one on the Home Screen
    widget. `drawings` is a list of { data, caption }. */
 export default function PortraitResult({ drawings }) {
-  const { t, putPortraitOnWidget } = useApp();
+  const { t, putPortraitOnWidget, widgetMode } = useApp();
   const shot = useRef(null);
   const one = [useRef(null), useRef(null)];
   const [note, setNote] = useState(null);
@@ -44,6 +44,20 @@ export default function PortraitResult({ drawings }) {
       setBusy(false);
     }
   };
+
+  // The widget already shows portraits: the newest one replaces it on its own
+  // (once the drawing has rendered, so the capture isn't blank).
+  const auto = useRef(false);
+  useEffect(() => {
+    if (auto.current || !canWidget || widgetMode !== "portrait" || !list.length) return undefined;
+    const timer = setTimeout(() => {
+      auto.current = true;
+      putPortraitOnWidget(one[0], list[0].caption)
+        .then(() => setNote(t.ptWidgetAuto))
+        .catch(() => {});
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [list.length]); // eslint-disable-line
 
   if (!list.length) return <Text style={styles.note}>{t.ptNothing}</Text>;
 

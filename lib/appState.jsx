@@ -9,8 +9,8 @@ import { useEntitlement } from "./entitlement";
 import { useDemoPair } from "./demoPair";
 import { signalTutorial } from "./tutorialBus";
 import { armReminders, syncNotificationsToServer } from "./reminder";
-import { cancelInviteNudge } from "./pushNotifications";
-import { takeOnboardingAnswer } from "./onboarding";
+import { cancelInviteNudge, setAppBadge } from "./pushNotifications";
+import { takeOnboardingAnswer, markWrittenDay } from "./onboarding";
 import { armFunNotifications } from "./funNotifications";
 import { identify, setSuperProperties, track, resetAnalytics } from "./analytics";
 import { EV } from "./events";
@@ -148,11 +148,15 @@ export function AppStateProvider({ children }) {
   );
 
   const [entries, setEntries] = useState({});
+  const [entriesLoaded, setEntriesLoaded] = useState(false);
   useEffect(() => {
     if (!spaceId) return;
     let cancelled = false;
+    setEntriesLoaded(false);
     api.listMyEntries(spaceId).then((data) => {
-      if (!cancelled) setEntries(data);
+      if (cancelled) return;
+      setEntries(data);
+      setEntriesLoaded(true);
     });
     return () => {
       cancelled = true;
@@ -256,8 +260,16 @@ export function AppStateProvider({ children }) {
   const wroteTodayFlag = wroteToday();
   useEffect(() => {
     if (!me?.userId) return;
-    armReminders({ t, paired: !!me.pairId, skipToday: wroteTodayFlag }).catch(() => {});
-  }, [me?.userId, me?.pairId, lang, todayIso, wroteTodayFlag]); // eslint-disable-line
+    armReminders({ t, paired: !!me.pairId, partnerName: me?.partner?.firstName || null, skipToday: wroteTodayFlag }).catch(() => {});
+  }, [me?.userId, me?.pairId, me?.partner?.firstName, lang, todayIso, wroteTodayFlag]); // eslint-disable-line
+
+  /* Today's page still blank: a red 1 on the icon. Written: gone. Only once
+     this space's pages have loaded, so a slow network doesn't flash it. */
+  useEffect(() => {
+    if (!me?.userId || !entriesLoaded) return;
+    setAppBadge(wroteTodayFlag ? 0 : 1);
+    if (wroteTodayFlag) markWrittenDay(todayIso);
+  }, [me?.userId, entriesLoaded, wroteTodayFlag, todayIso]); // eslint-disable-line
 
   /* Home/Lock Screen widget. The chosen mode lives on the device (it's a per-phone
      preference, not per-account), and every input the widget can show is pushed

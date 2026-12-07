@@ -12,7 +12,7 @@ import FloatingHearts from "../components/FloatingHearts";
 import { C, fonts } from "../lib/theme";
 import { useApp } from "../lib/appState";
 import { isoOf } from "../lib/format";
-import { saveOnboardingAnswer, inviteScreenSeen } from "../lib/onboarding";
+import { saveOnboardingAnswer, inviteScreenSeen, lastWrittenDay } from "../lib/onboarding";
 import { enableReminderLocal } from "../lib/reminder";
 import { notificationAccess } from "../lib/pushNotifications";
 import { track } from "../lib/analytics";
@@ -127,8 +127,11 @@ export default function Onboarding() {
     if (isLoaded && !isSignedIn) track(EV.ONBOARDING_STEP_VIEWED, { step: id, step_index: step });
   }, [id, isLoaded, isSignedIn]); // eslint-disable-line
 
+  const [wroteToday, setWroteToday] = useState(null);
   useEffect(() => {
-    if (isSignedIn) inviteScreenSeen().then(setInviteSeen);
+    if (!isSignedIn) return;
+    inviteScreenSeen().then(setInviteSeen);
+    lastWrittenDay().then((d) => setWroteToday(d === isoOf(new Date())));
   }, [isSignedIn]);
 
   /* Someone who already allowed notifications (a reinstall) shouldn't be asked
@@ -144,8 +147,9 @@ export default function Onboarding() {
 
   if (!isLoaded) return <View style={{ flex: 1, backgroundColor: C.paper }} />;
   if (isSignedIn) {
-    if (inviteSeen === null) return <View style={{ flex: 1, backgroundColor: C.paper }} />;
-    return <Redirect href={inviteSeen ? "/(tabs)/home" : "/invite"} />;
+    if (inviteSeen === null || wroteToday === null) return <View style={{ flex: 1, backgroundColor: C.paper }} />;
+    // Open on the one thing to do: today's question while it's unanswered.
+    return <Redirect href={!inviteSeen ? "/invite" : wroteToday ? "/(tabs)/home" : "/(tabs)/today"} />;
   }
 
   function goTo(next) {

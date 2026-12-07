@@ -1,5 +1,5 @@
 import { planeSentKey } from "../../lib/selfPlanes";
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import {
   View, Text, TextInput, Pressable, ScrollView, Keyboard,
   KeyboardAvoidingView, Platform, StyleSheet,
@@ -19,6 +19,9 @@ import InlineEditor from "../../components/InlineEditor";
 import MindEditor from "../../components/MindEditor";
 import ShareSheet from "../../components/ShareSheet";
 import FloatingHearts from "../../components/FloatingHearts";
+import SaveReward from "../../components/SaveReward";
+import { pickReward } from "../../lib/reward";
+import { armReminders, noteWritingTime } from "../../lib/reminder";
 import LockedPage, { WaitingPagesBanner } from "../../components/LockedPage";
 import { PairFieldCards } from "../../components/FieldCard";
 import TutorialTarget, { useTutorialScrollProps, useTutorialActive } from "../../components/TutorialTarget";
@@ -55,7 +58,7 @@ function ResponseCard({ name, reply, reactions, bg }) {
 }
 
 export default function TodayScreen() {
-  const { t, lang, today, todayIso, me, refreshMe, mode, spaceId, api, getEntry, patchEntry, pairToday, refreshPairToday, partnerName, showToast, isDemo, freeRevealsLeft } =
+  const { t, lang, today, todayIso, me, refreshMe, mode, spaceId, api, getEntry, patchEntry, pairToday, refreshPairToday, partnerName, showToast, isDemo, freeRevealsLeft, entries, streak } =
     useApp();
   const router = useRouter();
   const scrollProps = useTutorialScrollProps();
@@ -67,6 +70,7 @@ export default function TodayScreen() {
   const [draftReply, setDraftReply] = useState("");
   const [sendingResponse, setSendingResponse] = useState(false);
   const [hearts, setHearts] = useState(false);
+  const [heartCount, setHeartCount] = useState(12);
   const [shareOpen, setShareOpen] = useState(false);
 
   const e = getEntry(todayIso);
@@ -89,6 +93,12 @@ export default function TodayScreen() {
     if (value) signalTutorial(`wrote:${field}`);
   };
   const complete = draftComplete({ ...draft, ...(promptLive !== null ? { promptAnswer: promptLive } : {}) });
+
+  /* Saving gives something back, different from day to day (lib/reward.js). */
+  const reward = useMemo(
+    () => (saved && !isDemo ? pickReward({ t, todayIso, spaceId, entries, streak }) : null),
+    [saved, isDemo, t, todayIso, spaceId, entries, streak]
+  );
 
   /* One paper plane per page: remembered here, and the server refuses a second. */
   const planeKey = planeSentKey(spaceId, todayIso);
@@ -232,6 +242,16 @@ export default function TodayScreen() {
     setPromptLive(null);
     showToast(t.savedToast);
     signalTutorial("saved");
+    if (!touring) {
+      const gift = pickReward({ t, todayIso, spaceId, entries, streak: streak + 1 });
+      setHeartCount(gift.hearts);
+      setHearts(true);
+      setTimeout(() => setHearts(false), 4200);
+    }
+    // The reminder learns when this person tends to write, then re-arms.
+    noteWritingTime().then((time) => {
+      if (time) armReminders({ t, paired: !!me?.pairId, partnerName: me?.partner?.firstName || null, skipToday: true }).catch(() => {});
+    });
   };
 
   const toggleDraftReaction = (id) => {
@@ -265,7 +285,7 @@ export default function TodayScreen() {
     <PaperBg style={{ position: "relative" }}>
       {/* Extra room at the bottom during the tour, so even the last control on
           the page can be scrolled up clear of the bubble and the keyboard. */}
-      <KeyboardScrollView {...scrollProps} ref={setScrollRef} contentContainerStyle={{ paddingBottom: touring ? 260 : 40 }}>
+      <KeyboardScrollView {...scrollProps} ref={setScrollRef} contentContainerStyle={{ paddingBottom: touring ? 260 : drafting && !saved && complete ? 110 : 40 }}>
         <View style={styles.headerRow}>
           <Text style={styles.h1}>{t.todaysPage}</Text>
           <Text style={styles.dateLabel}>{dateLabel(today, t, lang)}</Text>
@@ -448,6 +468,10 @@ export default function TodayScreen() {
                     {drafting && !saved && !complete && <Text style={styles.needAll}>{t.pgNeedAll}</Text>}
                   </TutorialTarget>
 
+                  {saved && !touring && reward && (
+                    <SaveReward t={t} reward={reward} onPlay={me?.pairId ? () => router.push("/play") : null} />
+                  )}
+
                   {saved && (planeToSelf || !!me?.pairId) && !touring && (
                     <Pressable
                       disabled={planeSent}
@@ -480,7 +504,18 @@ export default function TodayScreen() {
         </View>
       </KeyboardScrollView>
 
-      <FloatingHearts active={hearts} />
+      {/* One big Save within thumb's reach once the page can be saved,
+          wherever the page has been scrolled to. */}
+      {drafting && !saved && complete && !touring && !revealed && !editingField && !mindOpen && (
+        <View style={styles.stickyWrap} pointerEvents="box-none">
+          <Pressable onPress={handleSave} style={styles.sticky} accessibilityRole="button" accessibilityLabel={t.save}>
+            <Check size={22} color="#fff" />
+            <Text style={styles.stickyLabel}>{t.save}</Text>
+          </Pressable>
+        </View>
+      )}
+
+      <FloatingHearts active={hearts} count={heartCount} />
 
       <InlineEditor
         visible={!!editingField}
@@ -548,6 +583,9 @@ const styles = StyleSheet.create({
   revealBtnLabel: { fontFamily: fonts.bodyExtraBold, fontSize: 15.5 },
   planeBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 12, borderRadius: 999, borderWidth: 1.5, borderColor: C.pinkDeep, backgroundColor: C.card },
   planeBtnOff: { borderColor: C.cardBorder, backgroundColor: "#F1E9DC" },
+  stickyWrap: { position: "absolute", left: 0, right: 0, bottom: 14, alignItems: "center", paddingHorizontal: 18 },
+  sticky: { width: "100%", maxWidth: 520, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, paddingVertical: 18, borderRadius: 999, backgroundColor: C.pinkDeep, ...cardShadow, shadowOpacity: 0.3 },
+  stickyLabel: { fontFamily: fonts.bodyExtraBold, fontSize: 18, color: "#fff" },
   needAll: { fontFamily: fonts.bodyRegular, fontSize: 13.5, color: C.inkSoft, textAlign: "center", marginTop: 6 },
   editLink: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 6 },
   editLinkLabel: { fontFamily: fonts.bodyBold, fontSize: 14.5, color: C.inkSoft },

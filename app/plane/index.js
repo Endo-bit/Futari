@@ -139,7 +139,11 @@ export default function ReceivePlane() {
           </Pressable>
         ) : (
           <View style={styles.stage}>
-            <Text style={styles.hint}>—</Text>
+            <Text style={styles.title}>{t.plEmptyTitle}</Text>
+            <Text style={[styles.hint, { textAlign: "center", color: C.inkSoft }]}>{t.plEmptySub}</Text>
+            <View style={{ alignSelf: "stretch" }}>
+              <PlayButton label={t.plEmptyCta} onPress={() => router.replace("/(tabs)/today")} />
+            </View>
           </View>
         )}
       </View>
