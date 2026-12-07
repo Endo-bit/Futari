@@ -1,32 +1,35 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, Pressable, TextInput, ActivityIndicator, StyleSheet, AppState } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { Zap, Send, LogIn, RefreshCw, Eraser, Copy, Flag } from "lucide-react-native";
-import * as Clipboard from "expo-clipboard";
+import { Zap, Send, LogIn, RefreshCw, Eraser, Flag, Heart } from "lucide-react-native";
 import PlayShell, { PlayButton, playStyles } from "../../components/play/PlayShell";
 import DrawPad, { DrawingView, compactPathData } from "../../components/play/DrawPad";
-import PortraitResult from "../../components/play/PortraitResult";
+import LiveResultBody, { resultNames } from "../../components/play/LiveResultBody";
 import FloatingHearts from "../../components/FloatingHearts";
 import { C, fonts } from "../../lib/theme";
 import { useApp } from "../../lib/appState";
 import { bank, splitPair } from "../../lib/play/banks";
-import { cardText, agreePercent, syncMatches, sharedWords, normWord, liveIndexAt } from "../../lib/play/rules";
+import { cardText, normWord, liveIndexAt } from "../../lib/play/rules";
 import { useAdultMode } from "../../lib/play/adult";
 import { liveCreate, liveJoin, liveState, liveStart, liveAnswer, liveEnd } from "../../lib/play/api";
 import { shareText } from "../../lib/play/share";
+import { addHistory, liveRecord } from "../../lib/play/history";
+import { useLiveInvite } from "../../lib/play/useLiveInvite";
 import { track } from "../../lib/analytics";
 import { EV } from "../../lib/events";
 
 /* Live: two phones, one room, the same moment.
 
-   One person creates a room (a 6-letter code) and sends the code; the other
-   joins with it. The host presses Start, and both phones run the server's
-   clock from then on. The phone asks the server for the room about once a
-   second — the partner's answers only arrive once the game is over.
+   One person creates a room. A paired partner gets it handed over (a push
+   and a "join" card, see lib/liveInvites on the server), so nobody types a
+   code; anyone else joins with the 6-letter code. The host presses Start, and
+   both phones run the server's clock from then on. The phone asks the server
+   for the room about once a second — the partner's answers only arrive once
+   the game is over. Finished games are kept in the history (lib/play/history).
 
-   Kinds: swipe (3 s this-or-that), whomore (3 s who's-more), sync (10 s, one
+   Kinds: swipe (5 s this-or-that), whomore (5 s who's-more), sync (10 s, one
    word), love (60 s list), draw (take turns drawing and guessing), portrait
-   (10 s to draw each other, at the same time) and relay (a story, a few words
+   (60 s to draw each other, at the same time) and relay (a story, a few words
    each, in turns). */
 
 const KINDS = ["swipe", "whomore", "sync", "love", "draw", "portrait", "relay"];
@@ -42,21 +45,27 @@ const NAME_KEY = {
 const CODE_RE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/;
 const POLL_MS = 1000;
 
-const asList = (obj, n) => Array.from({ length: n }, (_, i) => (obj && obj[i] !== undefined ? obj[i] : null));
-
 export default function LiveGame() {
   const params = useLocalSearchParams();
   const startKind = KINDS.includes(params.kind) ? params.kind : null;
-  const { t, lang } = useApp();
+  const { t, lang, me, api, isDemo, myName, partnerName } = useApp();
   const b = bank(lang);
   const [adult] = useAdultMode();
+  const paired = !!me?.pairId && !isDemo;
+  // Only a real first name goes to the room; the fallback ("Me") is local.
+  const sendName = myName && myName !== t.me ? myName : null;
   const [room, setRoom] = useState(null); // { code, token, role }
   const [st, setSt] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [invited, setInvited] = useState(false); // my room was handed to my partner
   const [joinCode, setJoinCode] = useState(typeof params.code === "string" ? params.code.toUpperCase() : "");
   const [, setTick] = useState(0);
   const offset = useRef(0);
+  const saved = useRef(null);
+  const autoJoined = useRef(false);
+  const { invite, clear: clearInvite } = useLiveInvite(!room || !!st?.done);
+  const names = resultNames(st, { t, myName, partnerName, paired });
 
   const errText = (e) => {
     const m = String(e?.message || "");
@@ -108,10 +117,18 @@ export default function LiveGame() {
     setBusy(true);
     setError(null);
     try {
-      const r = await liveCreate(kind, lang, adult);
+      const r = await liveCreate(kind, lang, adult, sendName);
       setSt(null);
+      setInvited(false);
       setRoom(r);
       track(EV.GAME_OPENED, { game: `live_${kind}`, role: "host" });
+      // Paired: hand the room straight to the partner, no code needed.
+      if (paired && api?.sendLiveInvite) {
+        api
+          .sendLiveInvite(r.code, r.token)
+          .then(() => setInvited(true))
+          .catch(() => {});
+      }
     } catch (e) {
       setError(errText(e));
     } finally {
@@ -119,8 +136,8 @@ export default function LiveGame() {
     }
   };
 
-  const join = async () => {
-    const code = joinCode.trim().toUpperCase();
+  const join = async (codeArg, via = "code") => {
+    const code = String(typeof codeArg === "string" ? codeArg : joinCode).trim().toUpperCase();
     if (!CODE_RE.test(code)) {
       setError(t.liveErrNotFound);
       return;
@@ -128,10 +145,12 @@ export default function LiveGame() {
     setBusy(true);
     setError(null);
     try {
-      const r = await liveJoin(code, null);
+      const r = await liveJoin(code, null, sendName);
       setSt(null);
+      setInvited(false);
       setRoom(r);
-      track(EV.GAME_OPENED, { game: "live_join", role: "guest" });
+      clearInvite();
+      track(EV.GAME_OPENED, { game: "live_join", role: "guest", via });
     } catch (e) {
       setError(errText(e));
     } finally {
@@ -143,14 +162,53 @@ export default function LiveGame() {
     setRoom(null);
     setSt(null);
     setError(null);
+    setInvited(false);
   };
+
+  // Opened from the partner's invite (push): join straight away.
+  useEffect(() => {
+    if (autoJoined.current || room) return;
+    const code = typeof params.code === "string" ? params.code.toUpperCase() : "";
+    if (!CODE_RE.test(code)) return;
+    autoJoined.current = true;
+    join(code, "push");
+  }, [params.code]); // eslint-disable-line
+
+  // Keep every finished game, once, so it can be looked at again later.
+  useEffect(() => {
+    if (!st?.done || !st.code || saved.current === st.code) return;
+    saved.current = st.code;
+    addHistory(liveRecord(st, names));
+    track(EV.GAME_FINISHED, { game: `live_${st.kind}` });
+  }, [st?.done, st?.code]); // eslint-disable-line
+
+  // The partner opened a room for us: one tap to join (or "again" after a game).
+  const inviteCard =
+    invite && invite.code !== room?.code ? (
+      <View style={[playStyles.card, styles.inviteCard]}>
+        <Text style={styles.inviteText}>
+          {t.liveInvited.replace("{p}", invite.fromName || partnerName).replace("{g}", t[NAME_KEY[invite.kind]] || "")}
+        </Text>
+        <PlayButton label={t.liveInviteJoin} onPress={() => join(invite.code, "invite")} disabled={busy} icon={<Heart size={18} color={busy ? C.inkSoft : "#fff"} />} />
+      </View>
+    ) : null;
 
   /* ── Not in a room yet: create one or join with a code ── */
   if (!room) {
     return (
-      <PlayShell title={startKind ? t[NAME_KEY[startKind]] : t.liveJoin} sub={startKind ? t[`${NAME_KEY[startKind].replace("Name", "Desc")}`] : null}>
+      <PlayShell
+        title={startKind ? t[NAME_KEY[startKind]] : t.liveJoin}
+        sub={startKind ? t[`${NAME_KEY[startKind].replace("Name", "Desc")}`] : null}
+        howto={startKind ? `live_${startKind}` : null}
+      >
+        {inviteCard}
         {startKind && (
-          <PlayButton label={t.liveCreate} onPress={() => create(startKind)} disabled={busy} icon={<Zap size={18} color={busy ? C.inkSoft : "#fff"} />} />
+          <PlayButton
+            label={paired ? t.liveCreatePaired.replace("{p}", partnerName) : t.liveCreate}
+            onPress={() => create(startKind)}
+            disabled={busy}
+            icon={<Zap size={18} color={busy ? C.inkSoft : "#fff"} />}
+          />
         )}
         <View style={[playStyles.card, { gap: 10, marginTop: startKind ? 8 : 0 }]}>
           <Text style={playStyles.kicker}>{t.liveJoin}</Text>
@@ -162,9 +220,9 @@ export default function LiveGame() {
             autoCapitalize="characters"
             autoCorrect={false}
             style={styles.codeInput}
-            onSubmitEditing={join}
+            onSubmitEditing={() => join()}
           />
-          <PlayButton label={t.liveJoin} onPress={join} disabled={busy || joinCode.length !== 6} tone="ghost" icon={<LogIn size={18} color={C.pinkText} />} />
+          <PlayButton label={t.liveJoin} onPress={() => join()} disabled={busy || joinCode.length !== 6} tone="ghost" icon={<LogIn size={18} color={C.pinkText} />} />
         </View>
         {busy && <ActivityIndicator color={C.pinkText} />}
         {!!error && <Text style={styles.error}>{error}</Text>}
@@ -199,10 +257,16 @@ export default function LiveGame() {
     return (
       <PlayShell
         title={title}
+        howto={`live_${st.kind}`}
         footer={host ? <PlayButton label={t.liveStart} onPress={start} disabled={busy || !st.partnerHere} icon={<Zap size={18} color={busy || !st.partnerHere ? C.inkSoft : "#fff"} />} /> : null}
       >
+        {host && invited && !st.partnerHere && (
+          <View style={[playStyles.card, styles.inviteCard]}>
+            <Text style={styles.inviteText}>{t.liveInviteSent.replace("{p}", partnerName)}</Text>
+          </View>
+        )}
         <View style={[playStyles.card, { alignItems: "center", gap: 8, paddingVertical: 22 }]}>
-          <Text style={playStyles.kicker}>{t.liveCode}</Text>
+          <Text style={playStyles.kicker}>{invited ? t.liveCodeOther : t.liveCode}</Text>
           <Text style={styles.code} selectable>{st.code}</Text>
           {host && (
             <Pressable onPress={() => shareText(t.liveShareMsg.replace("{c}", st.code)).catch(() => {})} style={styles.shareBtn} hitSlop={8} accessibilityRole="button">
@@ -213,14 +277,20 @@ export default function LiveGame() {
         </View>
         <View style={{ alignItems: "center", gap: 10, paddingTop: 6 }}>
           {host && !st.partnerHere && <ActivityIndicator color={C.pinkText} />}
-          <Text style={styles.status}>{host ? (st.partnerHere ? t.livePartnerIn : t.liveWaiting) : t.liveWaitHost}</Text>
+          <Text style={styles.status}>
+            {host
+              ? st.partnerHere
+                ? t.livePartnerInName.replace("{p}", names.them)
+                : t.liveWaiting
+              : t.liveWaitHostName.replace("{p}", names.them)}
+          </Text>
         </View>
         {!!error && <Text style={styles.error}>{error}</Text>}
       </PlayShell>
     );
   }
 
-  const props = { room, st, t, b, offset, poll, leave, again: () => create(st.kind) };
+  const props = { room, st, t, b, offset, poll, leave, again: () => create(st.kind), names, inviteCard };
   if (st.kind === "draw") return <DrawRun {...props} title={title} />;
   if (st.kind === "portrait") return <PortraitRun {...props} title={title} />;
   if (st.kind === "relay") return <RelayRun {...props} title={title} />;
@@ -229,7 +299,7 @@ export default function LiveGame() {
 
 /* ── Timed kinds: swipe, whomore, sync, love ─────────────────── */
 
-function TimedRun({ room, st, t, b, offset, leave, again, title }) {
+function TimedRun({ room, st, t, b, offset, leave, again, title, names, inviteCard }) {
   const [sent, setSent] = useState({}); // index → value sent
   const [draft, setDraft] = useState("");
   const [loves, setLoves] = useState([]);
@@ -256,7 +326,14 @@ function TimedRun({ room, st, t, b, offset, leave, again, title }) {
     if (st.kind === "sync") setDraft("");
   }, [idx]); // eslint-disable-line
 
-  if (st.done) return <TimedResult st={st} t={t} b={b} leave={leave} again={again} title={title} />;
+  if (st.done) {
+    // Only the host may restart (a new room); the guest goes back to joining.
+    return (
+      <ResultShell title={title} t={t} leave={leave} again={st.role === "host" ? again : leave} inviteCard={inviteCard}>
+        <LiveResultBody st={st} names={names} />
+      </ResultShell>
+    );
+  }
 
   if (idx < 0) {
     const secs = Math.max(1, Math.ceil((st.startAt - now) / 1000));
@@ -293,7 +370,8 @@ function TimedRun({ room, st, t, b, offset, leave, again, title }) {
   if (st.kind === "swipe" || st.kind === "whomore") {
     const who = st.kind === "whomore";
     const id = st.items[idx];
-    const sides = who ? [t.whoMe, t.whoYou] : splitPair(cardText(b, "thisOrThat", id));
+    // "Me" or the partner's name, so it's clear who "you" is.
+    const sides = who ? [t.whoMe, names.them !== t.lblPartner ? names.them : t.whoYou] : splitPair(cardText(b, "thisOrThat", id));
     const picked = sent[idx];
     return (
       <PlayShell title={title} scroll={false}>
@@ -381,23 +459,7 @@ function TimedRun({ room, st, t, b, offset, leave, again, title }) {
   );
 }
 
-function Row({ q, mine, theirs, same, t }) {
-  return (
-    <View style={[styles.row, same && styles.rowSame]}>
-      {!!q && <Text style={styles.rowQ}>{q}</Text>}
-      <Text style={styles.rowLine}>
-        <Text style={styles.rowWho}>{t.lblYou}: </Text>
-        {mine ?? "—"}
-      </Text>
-      <Text style={styles.rowLine}>
-        <Text style={styles.rowWho}>{t.lblPartner}: </Text>
-        {theirs ?? "—"}
-      </Text>
-    </View>
-  );
-}
-
-function ResultShell({ title, t, leave, again, children }) {
+function ResultShell({ title, t, leave, again, inviteCard, children }) {
   const [hearts, setHearts] = useState(true);
   useEffect(() => {
     const timer = setTimeout(() => setHearts(false), 2400);
@@ -409,10 +471,11 @@ function ResultShell({ title, t, leave, again, children }) {
       footer={
         <>
           {again !== leave && <PlayButton label={t.liveAgain} onPress={again} icon={<RefreshCw size={18} color="#fff" />} />}
-          <PlayButton label={t.liveJoin} onPress={leave} tone={again !== leave ? "ghost" : "primary"} />
+          <PlayButton label={t.liveBack} onPress={leave} tone={again !== leave ? "ghost" : "primary"} />
         </>
       }
     >
+      {inviteCard}
       <Text style={playStyles.kicker}>{t.liveResult}</Text>
       {children}
       <FloatingHearts active={hearts} />
@@ -420,81 +483,9 @@ function ResultShell({ title, t, leave, again, children }) {
   );
 }
 
-function TimedResult({ st, t, b, leave, again, title }) {
-  const n = st.items.length;
-  const mine = asList(st.mine, n);
-  const theirs = asList(st.theirs, n);
-  // Only the host may restart (a new room); the guest goes back to joining.
-  const again2 = st.role === "host" ? again : leave;
+/* ── Portrait: both draw each other for 60 s, at the same time ─── */
 
-  if (st.kind === "swipe") {
-    const pct = agreePercent(mine, theirs);
-    return (
-      <ResultShell title={title} t={t} leave={leave} again={again2}>
-        <Text style={styles.score}>{t.plMatchScore.replace("{p}", String(pct))}</Text>
-        {st.items.map((id, i) => {
-          const pair = splitPair(cardText(b, "thisOrThat", id));
-          return <Row key={i} mine={pair[mine[i]]} theirs={pair[theirs[i]]} same={mine[i] !== null && mine[i] === theirs[i]} t={t} />;
-        })}
-      </ResultShell>
-    );
-  }
-  if (st.kind === "whomore") {
-    // My "me" (0) points at me; their "me" points at them.
-    const mineWho = mine.map((v) => (v === 0 ? "you" : v === 1 ? "them" : null));
-    const theirWho = theirs.map((v) => (v === 0 ? "them" : v === 1 ? "you" : null));
-    const label = (w) => (w === "you" ? t.lblYou : w === "them" ? t.lblPartner : null);
-    const pct = agreePercent(mineWho, theirWho);
-    return (
-      <ResultShell title={title} t={t} leave={leave} again={again2}>
-        <Text style={styles.score}>{t.plMatchScore.replace("{p}", String(pct))}</Text>
-        {st.items.map((id, i) => (
-          <Row key={i} q={cardText(b, "whoMore", id)} mine={label(mineWho[i])} theirs={label(theirWho[i])} same={!!mineWho[i] && mineWho[i] === theirWho[i]} t={t} />
-        ))}
-      </ResultShell>
-    );
-  }
-  if (st.kind === "sync") {
-    const m = syncMatches(mine, theirs);
-    return (
-      <ResultShell title={title} t={t} leave={leave} again={again2}>
-        <Text style={styles.score}>{t.liveSyncScore.replace("{s}", String(m)).replace("{t}", String(n))}</Text>
-        {st.items.map((id, i) => (
-          <Row key={i} q={cardText(b, "syncWord", id)} mine={mine[i]} theirs={theirs[i]} same={!!normWord(mine[i]) && normWord(mine[i]) === normWord(theirs[i])} t={t} />
-        ))}
-      </ResultShell>
-    );
-  }
-  // love
-  const a = Array.isArray(mine[0]) ? mine[0] : [];
-  const c = Array.isArray(theirs[0]) ? theirs[0] : [];
-  const shared = sharedWords(a, c);
-  return (
-    <ResultShell title={title} t={t} leave={leave} again={again2}>
-      {shared.length > 0 && <Text style={styles.verdict}>{t.liveShared.replace("{n}", shared.join("、"))}</Text>}
-      <View style={[playStyles.card, { gap: 6 }]}>
-        <Text style={styles.rowWho}>{t.lblPartner} · {t.liveLoveCount.replace("{n}", String(c.length))}</Text>
-        <View style={styles.chips}>
-          {c.map((w, i) => (
-            <Text key={i} style={[styles.chip, styles.chipThem]}>{w}</Text>
-          ))}
-        </View>
-      </View>
-      <View style={[playStyles.card, { gap: 6 }]}>
-        <Text style={styles.rowWho}>{t.lblYou} · {t.liveLoveCount.replace("{n}", String(a.length))}</Text>
-        <View style={styles.chips}>
-          {a.map((w, i) => (
-            <Text key={i} style={styles.chip}>{w}</Text>
-          ))}
-        </View>
-      </View>
-    </ResultShell>
-  );
-}
-
-/* ── Portrait: both draw each other for 10 s, at the same time ─── */
-
-function PortraitRun({ room, st, t, offset, leave, again, title }) {
+function PortraitRun({ room, st, t, offset, leave, again, title, names, inviteCard }) {
   const strokes = useRef([]);
   const [upload, setUpload] = useState("idle"); // idle | sending | sent | failed
   const [mineLocal, setMineLocal] = useState(null);
@@ -524,16 +515,11 @@ function PortraitRun({ room, st, t, offset, leave, again, title }) {
 
   if (st.done) {
     const again2 = st.role === "host" ? again : leave;
-    const mine = st.mine?.[0] || mineLocal;
-    const theirs = st.theirs?.[0] || null;
+    // If my upload didn't make it, still show the copy kept on this phone.
+    const shown = st.mine?.[0] || !mineLocal ? st : { ...st, mine: { 0: mineLocal } };
     return (
-      <ResultShell title={title} t={t} leave={leave} again={again2}>
-        <PortraitResult
-          drawings={[
-            { data: theirs, caption: t.ptTheyDrewYou },
-            { data: mine, caption: t.ptYouDrewThem },
-          ]}
-        />
+      <ResultShell title={title} t={t} leave={leave} again={again2} inviteCard={inviteCard}>
+        <LiveResultBody st={shown} names={names} />
       </ResultShell>
     );
   }
@@ -541,7 +527,9 @@ function PortraitRun({ room, st, t, offset, leave, again, title }) {
   const secs = phase === "count" ? Math.max(1, Math.ceil((st.startAt - now) / 1000)) : Math.max(0, Math.ceil((ends - now) / 1000));
   return (
     <PlayShell title={title} scroll={false}>
-      <Text style={styles.status}>{phase === "up" ? (upload === "failed" ? t.plErrNet : t.ptWaitPartner) : t.ptDrawPartner}</Text>
+      <Text style={styles.status}>
+        {phase === "up" ? (upload === "failed" ? t.plErrNet : t.ptWaitPartner) : names.them !== t.lblPartner ? t.ptDrawName.replace("{p}", names.them) : t.ptDrawPartner}
+      </Text>
       <Text style={styles.timer}>{phase === "count" ? `${t.liveReady} ${secs}` : t.portraitTime.replace("{s}", String(secs))}</Text>
       <View style={{ alignItems: "center", gap: 10 }}>
         <DrawPad size={300} disabled={phase !== "draw"} onChange={(s) => (strokes.current = s)} />
@@ -553,11 +541,10 @@ function PortraitRun({ room, st, t, offset, leave, again, title }) {
 
 /* ── Word relay: a story, a few words each; host writes first ──── */
 
-function RelayRun({ room, st, t, poll, leave, again, title }) {
+function RelayRun({ room, st, t, poll, leave, again, title, names, inviteCard }) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
-  const [copied, setCopied] = useState(false);
   const story = st.story || [];
   const turn = story.findIndex((x) => !x);
   const writer = (i) => (i % 2 === 0 ? "host" : "guest");
@@ -592,15 +579,6 @@ function RelayRun({ room, st, t, poll, leave, again, title }) {
     }
   };
 
-  const copy = async () => {
-    try {
-      await Clipboard.setStringAsync(written.join(" "));
-      setCopied(true);
-    } catch {
-      // Clipboard unavailable.
-    }
-  };
-
   const storyCard = (
     <View style={[playStyles.card, { minHeight: 140 }]}>
       <Text style={styles.storyText}>
@@ -620,12 +598,8 @@ function RelayRun({ room, st, t, poll, leave, again, title }) {
   if (st.done || turn === -1) {
     const again2 = st.role === "host" ? again : leave;
     return (
-      <ResultShell title={title} t={t} leave={leave} again={again2}>
-        {storyCard}
-        <Pressable onPress={copy} style={styles.shareBtn} hitSlop={8} accessibilityRole="button">
-          <Copy size={15} color={C.pinkText} />
-          <Text style={styles.shareLabel}>{copied ? `✓ ${t.relayCopy}` : t.relayCopy}</Text>
-        </Pressable>
+      <ResultShell title={title} t={t} leave={leave} again={again2} inviteCard={inviteCard}>
+        <LiveResultBody st={st} names={names} />
       </ResultShell>
     );
   }
@@ -654,7 +628,7 @@ function RelayRun({ room, st, t, poll, leave, again, title }) {
       ) : (
         <View style={{ alignItems: "center", gap: 10, paddingTop: 6 }}>
           <ActivityIndicator color={C.pinkText} />
-          <Text style={styles.status}>{t.ptRelayWait}</Text>
+          <Text style={styles.status}>{names.them !== t.lblPartner ? t.relayWaitName.replace("{p}", names.them) : t.ptRelayWait}</Text>
         </View>
       )}
       {!!err && <Text style={styles.error}>{err}</Text>}
@@ -670,7 +644,7 @@ function RelayRun({ room, st, t, poll, leave, again, title }) {
 
 /* ── Draw & guess: rounds alternate; host draws first ─────────── */
 
-function DrawRun({ room, st, t, b, poll, leave, again, title }) {
+function DrawRun({ room, st, t, b, poll, leave, again, title, names, inviteCard }) {
   const pad = useRef(null);
   const [guess, setGuess] = useState("");
   const [busy, setBusy] = useState(false);
@@ -681,24 +655,13 @@ function DrawRun({ room, st, t, b, poll, leave, again, title }) {
   const word = (i) => cardText(b, "syncWord", st.items[i]);
   // Whoever drew a round sees the other's guess as "their guess"; the one who
   // guessed sees it as their own.
-  const guessLine = (x) => (x.drawer === st.role ? t.liveTheirGuess.replace("{w}", x.guess || "—") : `${t.lblYou}: ${x.guess || "—"}`);
+  const guessLine = (x) => `${x.drawer === st.role ? names.them : names.me}: ${x.guess || "—"}`;
 
   if (st.done || r === -1) {
     const again2 = st.role === "host" ? again : leave;
     return (
-      <ResultShell title={title} t={t} leave={leave} again={again2}>
-        {rounds.map((x, i) => {
-          const right = !!x.guess && normWord(x.guess) === normWord(word(i));
-          return (
-            <View key={i} style={[styles.row, right && styles.rowSame, { alignItems: "center" }]}>
-              <Text style={styles.rowQ}>{t.liveRound.replace("{s}", String(i + 1)).replace("{t}", String(rounds.length))}</Text>
-              {!!x.drawing && <DrawingView data={x.drawing} size={180} />}
-              <Text style={styles.rowLine}>{t.liveDrawAnswer.replace("{w}", word(i))}</Text>
-              <Text style={styles.rowLine}>{guessLine(x)}</Text>
-              {right && <Text style={styles.correct}>{t.liveDrawCorrect}</Text>}
-            </View>
-          );
-        })}
+      <ResultShell title={title} t={t} leave={leave} again={again2} inviteCard={inviteCard}>
+        <LiveResultBody st={st} names={names} />
       </ResultShell>
     );
   }

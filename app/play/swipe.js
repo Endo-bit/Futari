@@ -30,7 +30,9 @@ export default function SwipeGame() {
   const list = listParam === "whoMore" ? "whoMore" : "thisOrThat";
   const who = list === "whoMore";
   const count = who ? 10 : 12;
-  const { t, lang, showToast } = useApp();
+  const { t, lang, showToast, me, isDemo, partnerName } = useApp();
+  // "You" in who's-more-likely is the partner: use their name when we know it.
+  const youLabel = !!me?.pairId && !isDemo ? partnerName : t.whoYou;
   const b = bank(lang);
   const [adult] = useAdultMode();
   const [cards, setCards] = useState(null);
@@ -118,7 +120,7 @@ export default function SwipeGame() {
               return (
                 <View key={i} style={styles.resultRow}>
                   <Text style={[styles.resultOpt, { flex: 2 }]}>{cardText(b, list, id)}</Text>
-                  <Text style={[styles.resultOpt, styles.resultPicked, { textAlign: "right" }]}>{answers[i] === 0 ? t.whoMe : t.whoYou}</Text>
+                  <Text style={[styles.resultOpt, styles.resultPicked, { textAlign: "right" }]}>{answers[i] === 0 ? t.whoMe : youLabel}</Text>
                 </View>
               );
             }
@@ -145,10 +147,10 @@ export default function SwipeGame() {
   const rotate = pos.x.interpolate({ inputRange: [-200, 0, 200], outputRange: ["-12deg", "0deg", "12deg"] });
   const leftGlow = pos.x.interpolate({ inputRange: [-120, 0], outputRange: [1, 0], extrapolate: "clamp" });
   const rightGlow = pos.x.interpolate({ inputRange: [0, 120], outputRange: [0, 1], extrapolate: "clamp" });
-  const sides = who ? [t.whoMe, t.whoYou] : splitPair(cardText(b, list, id));
+  const sides = who ? [t.whoMe, youLabel] : splitPair(cardText(b, list, id));
 
   return (
-    <PlayShell title={title} scroll={false}>
+    <PlayShell title={title} scroll={false} howto={i === 0 ? (who ? "who" : "swipe") : null}>
       <Text style={playStyles.kicker}>{t.plTypeCount.replace("{i}", String(i + 1)).replace("{t}", String(cards.length))}</Text>
       {who ? <Text style={styles.whoQ}>{cardText(b, list, id)}</Text> : <Text style={playStyles.soft}>{t.plSwipeHint}</Text>}
       <View style={styles.stage}>

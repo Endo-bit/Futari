@@ -141,7 +141,7 @@ export default function LoveTypeQuiz() {
 
   const q = content.typeQuiz[qi];
   return (
-    <PlayShell title={t.plTypeName}>
+    <PlayShell title={t.plTypeName} howto={qi === 0 ? "type" : null}>
       <Text style={playStyles.kicker}>{t.plTypeCount.replace("{i}", String(qi + 1)).replace("{t}", String(total))}</Text>
       <View style={styles.progress}>
         <View style={[styles.progressFill, { width: `${(qi / total) * 100}%` }]} />

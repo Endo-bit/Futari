@@ -40,6 +40,7 @@ export default function RelayStory() {
     <PlayShell
       title={t.gRelayName}
       sub={t.relayHint}
+      howto={parts.length === 0 ? "relay" : null}
       footer={
         parts.length > 0 ? (
           <>

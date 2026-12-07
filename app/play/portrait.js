@@ -7,19 +7,21 @@ import DrawPad, { compactPathData } from "../../components/play/DrawPad";
 import PortraitResult from "../../components/play/PortraitResult";
 import { C, fonts } from "../../lib/theme";
 import { useApp } from "../../lib/appState";
+import { addHistory } from "../../lib/play/history";
 import { track } from "../../lib/analytics";
 import { EV } from "../../lib/events";
 
-/* 10-second portrait on one phone: the first person draws the second, passes
-   the phone, the second draws the first — 10 seconds each, the pad locks at
-   zero. Both drawings come out side by side, to share or put on the widget.
-   (On two phones at once, it's the Live game "portrait".) */
+/* 1-minute portrait on one phone: the first person draws the second, passes
+   the phone, the second draws the first — a minute each, the pad locks at
+   zero. Both drawings come out side by side, to share or put on the widget,
+   and are kept in the game history. (On two phones at once, it's the Live
+   game "portrait".) */
 
-const SECONDS = 10;
+const SECONDS = 60;
 
 export default function Portrait() {
   const router = useRouter();
-  const { t } = useApp();
+  const { t, myName, partnerName, me, isDemo } = useApp();
   const [turn, setTurn] = useState(0); // 0: first person draws, 1: second
   const [phase, setPhase] = useState("ready"); // ready | drawing | done
   const [left, setLeft] = useState(SECONDS);
@@ -63,8 +65,26 @@ export default function Portrait() {
     setLeft(SECONDS);
   };
 
-  const p1 = t.relayP1;
-  const p2 = t.relayP2;
+  // The phone's owner usually goes first; with a partner, use both names.
+  const paired = !!me?.pairId && !isDemo;
+  const p1 = paired && myName && myName !== t.me ? myName : t.relayP1;
+  const p2 = paired ? partnerName : t.relayP2;
+
+  // Keep the finished pair of portraits in the history, once per round.
+  const savedRound = useRef(0);
+  useEffect(() => {
+    if (phase !== "done" || savedRound.current === round) return;
+    savedRound.current = round;
+    addHistory({
+      id: `portrait_${Date.now()}`,
+      type: "portrait",
+      kind: "portrait",
+      drawings: [
+        { data: drawings[0], caption: t.ptDrew.replace("{a}", p1).replace("{b}", p2) },
+        { data: drawings[1], caption: t.ptDrew.replace("{a}", p2).replace("{b}", p1) },
+      ].filter((d) => d.data),
+    });
+  }, [phase, round]); // eslint-disable-line
   const drawer = turn === 0 ? p1 : p2;
   const model = turn === 0 ? p2 : p1;
 
@@ -96,7 +116,13 @@ export default function Portrait() {
     ) : null;
 
   return (
-    <PlayShell title={t.gPortraitName} sub={phase === "ready" ? (turn === 0 ? t.ptOneHint : t.ptPass.replace("{p}", p2)) : null} footer={footer} scroll={false}>
+    <PlayShell
+      title={t.gPortraitName}
+      sub={phase === "ready" ? (turn === 0 ? t.ptOneHint : t.ptPass.replace("{p}", p2)) : null}
+      howto={phase === "ready" && turn === 0 ? "portrait" : null}
+      footer={footer}
+      scroll={phase === "ready"}
+    >
       <Text style={styles.who}>{t.ptTurn.replace("{a}", drawer).replace("{b}", model)}</Text>
       <Text style={styles.timer}>{t.portraitTime.replace("{s}", String(left))}</Text>
       <View style={{ alignItems: "center" }}>

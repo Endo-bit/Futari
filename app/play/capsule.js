@@ -77,6 +77,7 @@ export default function TimeCapsule() {
     return (
       <PlayShell
         title={t.plCapTitle}
+        howto={list?.length ? null : "capsule"}
         onBack={list?.length ? () => setWriting(false) : undefined}
         footer={<PlayButton label={t.plCapSeal} onPress={seal} disabled={!text.trim() || busy} icon={<Lock size={17} color={text.trim() ? "#fff" : C.inkSoft} />} />}
       >
@@ -104,7 +105,7 @@ export default function TimeCapsule() {
   }
 
   return (
-    <PlayShell title={t.plCapsuleName} footer={<PlayButton label={t.plCapNew} onPress={() => setWriting(true)} tone="ghost" icon={<Plus size={18} color={C.pinkText} />} />}>
+    <PlayShell title={t.plCapsuleName} howto="capsule" footer={<PlayButton label={t.plCapNew} onPress={() => setWriting(true)} tone="ghost" icon={<Plus size={18} color={C.pinkText} />} />}>
       {(list || []).map((c) => {
         const ready = capsuleReady(c);
         const isOpen = openId === c.id;

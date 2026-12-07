@@ -46,6 +46,13 @@ export default function DeepLinkHandler() {
       else router.push("/play");
       return;
     }
+    // "Your partner is waiting in a Live game": open that room and join it.
+    if (data.type === "live_invite") {
+      handledResponse.current = id;
+      if (typeof data.code === "string" && /^[A-Z0-9]{6}$/.test(data.code)) router.push({ pathname: "/play/live", params: { code: data.code } });
+      else router.push("/play/live");
+      return;
+    }
     if (typeof target === "string" && /^futari:\/\/play(\/(type|swipe|match|memory|capsule|bingo|deep|truthdare|relay|portrait|future|live|inbox))?$/.test(target)) {
       handledResponse.current = id;
       router.push(target.replace("futari://", "/"));

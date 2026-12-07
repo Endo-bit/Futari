@@ -50,7 +50,7 @@ export default function DeepTalk() {
   const text = card ? levelList(b, card.lv)[card.i] : null;
 
   return (
-    <PlayShell title={t.gDeepName} sub={t.gDeepDesc} footer={<PlayButton label={t.deepNext} onPress={() => next()} icon={<RefreshCw size={18} color="#fff" />} />}>
+    <PlayShell title={t.gDeepName} sub={t.gDeepDesc} howto="deep" footer={<PlayButton label={t.deepNext} onPress={() => next()} icon={<RefreshCw size={18} color="#fff" />} />}>
       <View style={styles.levels}>
         {levels.map(([lv, label]) => (
           <Pressable key={lv} onPress={() => choose(lv)} style={[styles.level, level === lv && styles.levelOn]} accessibilityRole="button" accessibilityState={{ selected: level === lv }}>

@@ -24,16 +24,16 @@ import { EV } from "../../lib/events";
 const SHARE_KEY = { thisorthat: "plMatchShareMsg", whomore: "whoShareMsg", memory: "plMemShareMsg", lovetype: "ltShareMsg", future: "fuShareMsg" };
 const TITLE_KEY = { thisorthat: "plMatchName", whomore: "gWhoName", memory: "plMemoryName", lovetype: "plTypeName", future: "gFutureName" };
 
-function Pair({ q, mine, theirs, same, t }) {
+function Pair({ q, mine, theirs, same, names }) {
   return (
     <View style={[styles.row, same && styles.rowSame]}>
       {!!q && <Text style={styles.rowQ}>{q}</Text>}
       <Text style={styles.rowLine}>
-        <Text style={styles.rowWho}>{t.lblYou}: </Text>
+        <Text style={styles.rowWho}>{names.me}: </Text>
         {mine}
       </Text>
       <Text style={styles.rowLine}>
-        <Text style={styles.rowWho}>{t.lblPartner}: </Text>
+        <Text style={styles.rowWho}>{names.them}: </Text>
         {theirs}
       </Text>
     </View>
@@ -42,8 +42,10 @@ function Pair({ q, mine, theirs, same, t }) {
 
 export default function LinkResult() {
   const { code, sent } = useLocalSearchParams();
-  const { t, lang, showToast, me, api, isDemo, partnerName } = useApp();
+  const { t, lang, showToast, me, api, isDemo, partnerName, myName } = useApp();
   const paired = !!me?.pairId && !isDemo && !!api?.sendGameToPartner;
+  // Names, not "you" and "your partner", on every answer.
+  const names = { me: myName || t.lblYou, them: !!me?.pairId && !isDemo ? partnerName : t.lblPartner };
   const b = bank(lang);
   const [entry, setEntry] = useState(undefined);
   const [res, setRes] = useState(null);
@@ -149,19 +151,19 @@ export default function LinkResult() {
         <Text style={styles.verdict}>{verdicts[verdictIndex(res.percent, verdicts.length)]}</Text>
         {(res.cards || []).map((id, k) => {
           const pair = splitPair(cardText(b, "thisOrThat", id));
-          return <Pair key={k} mine={pair[res.answers?.[k]] ?? "—"} theirs={pair[res.partnerAnswers?.[k]] ?? "—"} same={res.answers?.[k] === res.partnerAnswers?.[k]} t={t} />;
+          return <Pair key={k} mine={pair[res.answers?.[k]] ?? "—"} theirs={pair[res.partnerAnswers?.[k]] ?? "—"} same={res.answers?.[k] === res.partnerAnswers?.[k]} names={names} />;
         })}
       </>
     );
   } else if (kind === "whomore") {
     // My 0 = me; their 0 = themselves. Show who each of us pointed at.
-    const mineWho = (v) => (v === 0 ? t.lblYou : v === 1 ? t.lblPartner : "—");
-    const theirWho = (v) => (v === 0 ? t.lblPartner : v === 1 ? t.lblYou : "—");
+    const mineWho = (v) => (v === 0 ? names.me : v === 1 ? names.them : "—");
+    const theirWho = (v) => (v === 0 ? names.them : v === 1 ? names.me : "—");
     body = (
       <>
         <Text style={styles.score}>{t.plMatchScore.replace("{p}", String(res.percent))}</Text>
         {(res.cards || []).map((id, k) => (
-          <Pair key={k} q={cardText(b, "whoMore", id)} mine={mineWho(res.answers?.[k])} theirs={theirWho(res.partnerAnswers?.[k])} same={mineWho(res.answers?.[k]) === theirWho(res.partnerAnswers?.[k])} t={t} />
+          <Pair key={k} q={cardText(b, "whoMore", id)} mine={mineWho(res.answers?.[k])} theirs={theirWho(res.partnerAnswers?.[k])} same={mineWho(res.answers?.[k]) === theirWho(res.partnerAnswers?.[k])} names={names} />
         ))}
       </>
     );
@@ -171,14 +173,14 @@ export default function LinkResult() {
       <>
         <Text style={styles.score}>{t.plMatchScore.replace("{p}", String(res.percent))}</Text>
         <Text style={playStyles.kicker}>{t.ltBoth}</Text>
-        <Pair mine={types[res.type]?.name} theirs={types[res.partnerType]?.name} same={res.type === res.partnerType} t={t} />
+        <Pair mine={types[res.type]?.name} theirs={types[res.partnerType]?.name} same={res.type === res.partnerType} names={names} />
         <Text style={playStyles.soft}>{types[res.partnerType]?.line}</Text>
         <Text style={playStyles.soft}>{types[res.partnerType]?.tip}</Text>
       </>
     );
   } else if (kind === "future") {
     body = res.open ? (
-      (res.cards || []).map((id, k) => <Pair key={k} q={cardText(b, "future", id)} mine={res.answers?.[k]} theirs={res.partnerAnswers?.[k]} t={t} />)
+      (res.cards || []).map((id, k) => <Pair key={k} q={cardText(b, "future", id)} mine={res.answers?.[k]} theirs={res.partnerAnswers?.[k]} names={names} />)
     ) : (
       <View style={[playStyles.card, { alignItems: "center", paddingVertical: 26 }]}>
         <Text style={styles.verdict}>{t.fuSealedUntil.replace("{d}", fmt(res.openAt))}</Text>
@@ -206,7 +208,7 @@ export default function LinkResult() {
           <View key={k} style={[styles.row, q.mark === true && styles.rowSame]}>
             <Text style={styles.rowQ}>{q.q}</Text>
             <Text style={styles.rowLine}>
-              <Text style={styles.rowWho}>{t.lblPartner}: </Text>
+              <Text style={styles.rowWho}>{names.them}: </Text>
               {q.partner}
             </Text>
             <Text style={styles.rowLine}>

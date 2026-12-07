@@ -61,7 +61,7 @@ export default function DiaryBingo() {
   };
 
   return (
-    <PlayShell footer={<PlayButton label={t.plShare} onPress={share} tone="ghost" icon={<Share2 size={18} color={C.pinkText} />} />}>
+    <PlayShell howto="bingo" footer={<PlayButton label={t.plShare} onPress={share} tone="ghost" icon={<Share2 size={18} color={C.pinkText} />} />}>
       <View ref={cardRef} collapsable={false} style={styles.sheet}>
         <Text style={styles.title}>{t.plBingoTitle.replace("{d}", monthName)}</Text>
         <Text style={playStyles.soft}>{lines > 0 ? `${t.plBingoWin} ${t.plBingoLines.replace("{s}", String(lines))}` : t.plBingoHint}</Text>

@@ -31,6 +31,7 @@ export default function FutureGame() {
   return (
     <PlayShell
       title={t.gFutureName}
+      howto="future"
       sub={t.fuWrite}
       footer={<SendButtons game={game} payload={payload} disabled={!ready} t={t} linkLabel={t.fuSend} />}
     >

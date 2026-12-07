@@ -66,6 +66,7 @@ export default function MemoryQuiz() {
   return (
     <PlayShell
       title={t.plMemoryName}
+      howto="memory"
       footer={<SendButtons game={game} payload={{ kind: "memory", lang, quiz, message: t.plMemShareMsg }} disabled={!ready} t={t} linkLabel={t.plMemMake} />}
     >
       <Text style={playStyles.kicker}>{t.memCount}</Text>

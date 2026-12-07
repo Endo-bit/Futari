@@ -41,7 +41,7 @@ export default function TruthDare() {
   }
 
   return (
-    <PlayShell title={t.gTdName} sub={t.tdPick}>
+    <PlayShell title={t.gTdName} sub={t.tdPick} howto="truthdare">
       <View style={{ gap: 14, marginTop: 10 }}>
         <Pressable onPress={() => draw("truth")} style={({ pressed }) => [styles.pick, pressed && { opacity: 0.85 }]} accessibilityRole="button">
           <Text style={styles.pickLabel}>{t.tdTruth}</Text>

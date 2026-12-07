@@ -9,10 +9,11 @@ import { shareCardImage } from "../../lib/play/share";
 import { track } from "../../lib/analytics";
 import { EV } from "../../lib/events";
 
-/* Two 10-second portraits side by side ("A drew B", "B drew A"), with a way
-   to share them as one picture and to put either one on the Home Screen
-   widget. `drawings` is a list of { data, caption }. */
-export default function PortraitResult({ drawings }) {
+/* Two portraits side by side ("A drew B", "B drew A"), with a way to share
+   them as one picture and to put either one on the Home Screen widget.
+   `drawings` is a list of { data, caption }; `autoWidget` is off when an old
+   result is reopened from the history. */
+export default function PortraitResult({ drawings, autoWidget = true }) {
   const { t, putPortraitOnWidget, widgetMode } = useApp();
   const shot = useRef(null);
   const one = [useRef(null), useRef(null)];
@@ -49,7 +50,7 @@ export default function PortraitResult({ drawings }) {
   // (once the drawing has rendered, so the capture isn't blank).
   const auto = useRef(false);
   useEffect(() => {
-    if (auto.current || !canWidget || widgetMode !== "portrait" || !list.length) return undefined;
+    if (auto.current || !autoWidget || !canWidget || widgetMode !== "portrait" || !list.length) return undefined;
     const timer = setTimeout(() => {
       auto.current = true;
       putPortraitOnWidget(one[0], list[0].caption)

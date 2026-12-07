@@ -4,13 +4,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
 import PaperBg from "../PaperBg";
+import HowTo from "./HowTo";
 import { C, fonts } from "../../lib/theme";
 
 /* The frame every game screen shares: the ruled paper, a back arrow, a script
    title, and room for one primary action pinned at the bottom. Same paper and
    type as the diary, so the games read as part of it rather than a separate
-   arcade bolted on. */
-export default function PlayShell({ title, sub, children, footer, scroll = true, onBack }) {
+   arcade bolted on. `howto` (a game id) adds the folding "how to play" card. */
+export default function PlayShell({ title, sub, children, footer, scroll = true, onBack, howto }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const back = onBack || (() => (router.canGoBack() ? router.back() : router.replace("/play")));
@@ -30,6 +31,7 @@ export default function PlayShell({ title, sub, children, footer, scroll = true,
         >
           {!!title && <Text style={styles.title}>{title}</Text>}
           {!!sub && <Text style={styles.sub}>{sub}</Text>}
+          {!!howto && <HowTo id={howto} />}
           {children}
         </Body>
         {!!footer && <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}>{footer}</View>}

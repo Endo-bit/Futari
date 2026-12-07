@@ -3,13 +3,14 @@ import { useRouter } from "expo-router";
 import { useAuth } from "../../lib/auth";
 import {
   Sparkles, ArrowLeftRight, Users, Brain, Mail, Grid3x3, ChevronRight, Telescope, Inbox, Zap, Timer, Heart, Pencil,
-  MessageCircle, Dices, BookOpen, Smile, LogIn, Gift, PenLine,
+  MessageCircle, Dices, BookOpen, Smile, LogIn, Gift, PenLine, History,
 } from "lucide-react-native";
 import PlayShell, { PlayButton } from "../../components/play/PlayShell";
 import AdultToggle from "../../components/play/AdultToggle";
 import { C, fonts } from "../../lib/theme";
 import { useApp } from "../../lib/appState";
 import { useGameInbox } from "../../lib/play/inbox";
+import { useLiveInvite } from "../../lib/play/useLiveInvite";
 import { track } from "../../lib/analytics";
 import { EV } from "../../lib/events";
 
@@ -21,6 +22,11 @@ const PINK = C.pink;
 const SAGE = "#E7EFE2";
 const SKY = "#E4ECF6";
 const SAND = "#F6EBD5";
+
+const LIVE_NAME = {
+  swipe: "gLiveSwipeName", whomore: "gLiveWhoName", sync: "gSyncName", love: "gLoveName",
+  draw: "gDrawName", portrait: "gLivePortraitName", relay: "gLiveRelayName",
+};
 
 const SECTIONS = [
   {
@@ -71,6 +77,7 @@ export default function PlayHub() {
   const { isSignedIn } = useAuth();
   const inbox = useGameInbox();
   const unplayed = (inbox.list || []).filter((g) => !g.answered).length;
+  const { invite } = useLiveInvite(true);
 
   const open = (g) => {
     track(EV.GAME_OPENED, { game: g.id, signed_in: !!isSignedIn });
@@ -84,6 +91,25 @@ export default function PlayHub() {
       onBack={() => (router.canGoBack() ? router.back() : router.replace(isSignedIn ? "/(tabs)/home" : "/"))}
       footer={!isSignedIn ? <PlayButton label={t.plStartDiary} onPress={() => router.replace("/")} /> : null}
     >
+      {!!invite && (
+        <Pressable
+          onPress={() => {
+            track(EV.GAME_OPENED, { game: "live_join", via: "hub_invite" });
+            router.push({ pathname: "/play/live", params: { code: invite.code } });
+          }}
+          style={({ pressed }) => [styles.row, styles.rowNew, styles.rowLive, pressed && { opacity: 0.85 }]}
+          accessibilityRole="button"
+        >
+          <View style={[styles.icon, { backgroundColor: "#fff" }]}>
+            <Zap size={22} color={C.pinkText} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.name}>{t.liveInvited.replace("{p}", invite.fromName || partnerName).replace("{g}", t[LIVE_NAME[invite.kind]] || "")}</Text>
+            <Text style={styles.desc}>{t.liveInviteJoin}</Text>
+          </View>
+          <ChevronRight size={20} color={C.pinkText} />
+        </Pressable>
+      )}
       <AdultToggle />
       {inbox.can && (
         <Pressable onPress={() => router.push("/play/inbox")} style={({ pressed }) => [styles.row, unplayed > 0 && styles.rowNew, pressed && { opacity: 0.85 }]} accessibilityRole="button">
@@ -97,6 +123,15 @@ export default function PlayHub() {
           <ChevronRight size={20} color={C.inkSoft} />
         </Pressable>
       )}
+      <Pressable onPress={() => router.push("/play/history")} style={({ pressed }) => [styles.row, styles.rowSmall, pressed && { opacity: 0.85 }]} accessibilityRole="button">
+        <View style={[styles.icon, styles.iconSmall, { backgroundColor: SAND }]}>
+          <History size={18} color={C.pinkText} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.name}>{t.histOpen}</Text>
+        </View>
+        <ChevronRight size={20} color={C.inkSoft} />
+      </Pressable>
       {SECTIONS.map((sec) => (
         <View key={sec.title} style={{ gap: 10 }}>
           <Text style={styles.section}>{t[sec.title]}</Text>
@@ -122,6 +157,7 @@ const styles = StyleSheet.create({
   section: { fontFamily: fonts.bodyExtraBold, fontSize: 13, letterSpacing: 1.1, color: C.pinkText, marginTop: 8 },
   rowSmall: { paddingVertical: 10 },
   rowNew: { borderColor: C.pinkDeep, borderWidth: 1.5 },
+  rowLive: { backgroundColor: "#FFF6F7" },
   iconSmall: { width: 36, height: 36, borderRadius: 11 },
   row: { flexDirection: "row", alignItems: "center", gap: 14, backgroundColor: C.card, borderRadius: 18, borderWidth: 1, borderColor: C.cardBorder, paddingVertical: 14, paddingHorizontal: 14 },
   icon: { width: 46, height: 46, borderRadius: 14, alignItems: "center", justifyContent: "center" },
