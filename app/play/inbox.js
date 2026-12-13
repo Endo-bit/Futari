@@ -1,41 +1,25 @@
-import { useState } from "react";
 import { View, Text, Pressable, ActivityIndicator, StyleSheet } from "react-native";
-import * as WebBrowser from "expo-web-browser";
 import { Gift, Check, ChevronRight } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import PlayShell, { PlayButton, playStyles } from "../../components/play/PlayShell";
 import { C, fonts } from "../../lib/theme";
 import { useApp } from "../../lib/appState";
-import { shareUrl } from "../../lib/play/api";
 import { useGameInbox, GAME_TITLE_KEY } from "../../lib/play/inbox";
 import { LOCALE_TAGS } from "../../lib/i18n";
 import { track } from "../../lib/analytics";
 import { EV } from "../../lib/events";
 
-/* Games from your partner. Each opens on its page inside the app (an in-app
-   browser sheet), where you answer; your partner sees the result in theirs. */
+/* Games from your partner. Each opens in the app's own answer screen (in
+   this phone's language), and both of you see the result afterwards. */
 
 export default function GameInbox() {
   const { t, lang, partnerName } = useApp();
   const router = useRouter();
-  const { list, reload } = useGameInbox();
-  const [opening, setOpening] = useState(null);
+  const { list } = useGameInbox();
 
-  const open = async (g) => {
-    if (opening) return;
-    setOpening(g.id);
+  const open = (g) => {
     track(EV.GAME_OPENED, { game: g.kind, from: "inbox" });
-    try {
-      await WebBrowser.openBrowserAsync(shareUrl(g.code), {
-        presentationStyle: WebBrowser.WebBrowserPresentationStyle.PAGE_SHEET,
-        controlsColor: C.pinkText,
-      });
-    } catch {
-      // No browser available: nothing else to do.
-    } finally {
-      setOpening(null);
-      reload();
-    }
+    router.push({ pathname: "/play/answer", params: { code: g.code } });
   };
 
   const fmt = (ms) => {
@@ -66,7 +50,7 @@ export default function GameInbox() {
               {fmt(g.createdAt)} · {g.answered ? t.sgPlayed : t.sgNew}
             </Text>
           </View>
-          {opening === g.id ? <ActivityIndicator color={C.pinkText} /> : <ChevronRight size={20} color={C.inkSoft} />}
+          <ChevronRight size={20} color={C.inkSoft} />
         </Pressable>
       ))}
     </PlayShell>
