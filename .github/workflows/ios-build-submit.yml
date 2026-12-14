@@ -59,6 +59,19 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
 
+      # Build 64 failed with "Unable to add a source with url
+      # https://cdn.cocoapods.org/ named trunk" — a passing CDN hiccup during
+      # pod install. Add the trunk source here first, with retries, so the
+      # build itself finds it already in place. Never fails the run on its own.
+      - name: Warm up the CocoaPods CDN source
+        continue-on-error: true
+        run: |
+          for i in 1 2 3 4; do
+            if pod repo list 2>/dev/null | grep -q '^trunk'; then echo "trunk ready"; break; fi
+            pod repo add-cdn trunk https://cdn.cocoapods.org/ && break
+            echo "retry $i"; sleep 20
+          done
+
       # Runs entirely on this runner's own Xcode — does NOT use the EAS
       # cloud build queue, so it does not count against the EAS free-tier
       # monthly build quota. Code signing credentials are still fetched

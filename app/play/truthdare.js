@@ -5,7 +5,7 @@ import PlayShell, { PlayButton } from "../../components/play/PlayShell";
 import { C, fonts } from "../../lib/theme";
 import { useApp } from "../../lib/appState";
 import { bank } from "../../lib/play/banks";
-import { useAdultMode } from "../../lib/play/adult";
+import { useEffectiveAdult } from "../../lib/play/adult";
 
 /* Truth or dare for two, passed back and forth on one phone. 18+ truths and
    dares join the deck when that mode is on. Cards aren't repeated until the
@@ -14,7 +14,7 @@ import { useAdultMode } from "../../lib/play/adult";
 export default function TruthDare() {
   const { t, lang } = useApp();
   const b = bank(lang);
-  const [adult] = useAdultMode();
+  const adult = useEffectiveAdult();
   const [card, setCard] = useState(null); // { kind, text }
   const used = useRef({ truth: [], dare: [] });
 

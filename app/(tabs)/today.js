@@ -35,6 +35,7 @@ import { track } from "../../lib/analytics";
 import { EV } from "../../lib/events";
 import { useDraft, draftComplete, DRAFT_FIELDS } from "../../lib/draft";
 import { useCommentNotice, commentSignature } from "../../lib/comments";
+import { PhotoPicker, PhotoCard, useDraftPhoto, usePagePhotos, photoExpiryNote } from "../../components/PagePhoto";
 
 function ReactionIcons({ ids }) {
   return (
@@ -58,7 +59,7 @@ function ResponseCard({ name, reply, reactions, bg }) {
 }
 
 export default function TodayScreen() {
-  const { t, lang, today, todayIso, me, refreshMe, mode, spaceId, api, getEntry, patchEntry, pairToday, refreshPairToday, partnerName, showToast, isDemo, freeRevealsLeft, entries, streak } =
+  const { t, lang, today, todayIso, me, refreshMe, mode, spaceId, api, getEntry, patchEntry, pairToday, refreshPairToday, partnerName, showToast, isDemo, freeRevealsLeft, entries, streak, entitled } =
     useApp();
   const router = useRouter();
   const scrollProps = useTutorialScrollProps();
@@ -179,6 +180,13 @@ export default function TodayScreen() {
   const locked = !isDemo && !!pairToday?.locked;
   const outOfFreeOpens = locked && (freeRevealsLeft ?? 0) <= 0;
 
+  /* A photo on the page (build 65+): chosen while writing, sent with "Save",
+     shown on the saved page, and the partner's once the page is opened. */
+  const [draftPhoto, setDraftPhoto] = useDraftPhoto(spaceId, todayIso);
+  const [savingPhoto, setSavingPhoto] = useState(false);
+  const [photos, setPhotos] = usePagePhotos(api, spaceId, todayIso, { enabled: !isDemo && saved, reloadKey: revealed ? 1 : 0 });
+  const photoNote = photoExpiryNote(t, lang, photos);
+
   const doReveal = async () => {
     if (!me?.pairSpaceId) return;
     let res;
@@ -212,8 +220,9 @@ export default function TodayScreen() {
     }
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     Keyboard.dismiss();
+    if (savingPhoto) return;
     if (!drafting) {
       const typed = promptDraft.current;
       if (typed !== null && typed !== e.promptAnswer) patchToday({ promptAnswer: typed });
@@ -229,6 +238,21 @@ export default function TodayScreen() {
       // pass without finishing (and locking) a half-written page.
       if (touring) signalTutorial("saved");
       return;
+    }
+    // The photo goes first, so it is there the moment the partner is told.
+    if (draftPhoto && !isDemo && spaceId) {
+      setSavingPhoto(true);
+      try {
+        await api.savePhoto(spaceId, todayIso, draftPhoto);
+      } catch {
+        setSavingPhoto(false);
+        showToast(t.pxPhotoSendFailed, "info");
+        return;
+      }
+      setSavingPhoto(false);
+      setPhotos((p) => ({ ...(p || {}), mine: { data: draftPhoto, createdAt: Date.now() } }));
+      setDraftPhoto(null);
+      track(EV.PHOTO_ADDED, { mode });
     }
     const patch = {};
     for (const f of DRAFT_FIELDS) {
@@ -317,11 +341,13 @@ export default function TodayScreen() {
 
                   <Text style={styles.who}>{t.you}</Text>
                   <PairFieldCards entry={e} t={t} />
+                  <PhotoCard data={photos?.mine?.data} t={t} />
 
                   <View style={styles.divider} />
                   <TutorialTarget id="today.partner" style={{ gap: 14 }}>
                     <Text style={styles.who}>{partnerName}</Text>
                     <PairFieldCards entry={pairToday.partner} t={t} />
+                    <PhotoCard data={photos?.partner?.data} t={t} caption={photoNote} />
                   </TutorialTarget>
 
                   {comment.unseen && (
@@ -397,6 +423,7 @@ export default function TodayScreen() {
                     <Text style={styles.promptText}>{prompt}</Text>
                   </View>
                   <PairFieldCards entry={e} t={t} />
+                  <PhotoCard data={photos?.mine?.data} t={t} caption={mode === "personal" ? photoNote : ""} />
                   <Pressable onPress={() => router.push(`/entry/${todayIso}`)} style={styles.editLink} accessibilityRole="button">
                     <PenLine size={15} color={C.inkSoft} />
                     <Text style={styles.editLinkLabel}>{t.pgEditInCalendar}</Text>
@@ -455,13 +482,23 @@ export default function TodayScreen() {
                       }}
                     />
                   </TutorialTarget>
+
+                  {drafting && !touring && (
+                    <PhotoPicker
+                      t={t}
+                      photo={draftPhoto}
+                      onChange={setDraftPhoto}
+                      onError={(msg) => showToast(msg, "info")}
+                      freeNote={entitled ? "" : mode === "pair" ? t.pxPhotoFreeNotePair : t.pxPhotoFreeNoteSolo}
+                    />
+                  )}
                 </>
                 )}
 
                   <TutorialTarget id="today.save">
                     <SaveButton
                       onPress={handleSave}
-                      disabled={drafting && (saved || (!complete && !touring))}
+                      disabled={savingPhoto || (drafting && (saved || (!complete && !touring)))}
                       label={saved ? t.pgSavedDone : t.save}
                       icon={<Check size={18} color={drafting && (saved || (!complete && !touring)) ? C.inkSoft : "#fff"} />}
                     />

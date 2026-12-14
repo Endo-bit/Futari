@@ -9,6 +9,7 @@ import {
   LogOut,
 } from "lucide-react-native";
 import InviteSheet from "../../components/InviteSheet";
+import PromptPackCard from "../../components/PromptPackCard";
 import PaperBg from "../../components/PaperBg";
 import KeyboardScrollView from "../../components/KeyboardScrollView";
 import Pill from "../../components/Pill";
@@ -424,6 +425,8 @@ export default function SettingsScreen() {
               })}
             </View>
           </View>
+
+          <PromptPackCard />
 
           {Platform.OS === "ios" && (
             <View style={styles.card}>

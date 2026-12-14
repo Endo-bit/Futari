@@ -3,7 +3,7 @@ import { View, Text, Pressable, ActivityIndicator, ScrollView, StyleSheet, Platf
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, Redirect } from "expo-router";
 import { useAuth } from "../lib/auth";
-import { X, Heart, Check, CalendarDays, Download, Users } from "lucide-react-native";
+import { X, Heart, Check, CalendarDays, Download, Users, ImagePlus, CalendarHeart, Sparkles } from "lucide-react-native";
 import PaperBg from "../components/PaperBg";
 import SaveButton from "../components/SaveButton";
 import { C, fonts, cardShadow } from "../lib/theme";
@@ -135,10 +135,17 @@ export default function Paywall() {
     setPurchasing(true);
     setError(false);
     try {
-      await Purchases.restorePurchases();
+      const info = await Purchases.restorePurchases();
       await refresh();
+      // Nothing to restore: say so and stay, rather than closing as if it worked.
+      if (!info?.entitlements?.active?.premium) {
+        showToast(t.pxRestoreNone, "info");
+        track(EV.RESTORE_COMPLETED, { found: false });
+        return;
+      }
       await waitForServer();
-      track(EV.RESTORE_COMPLETED);
+      track(EV.RESTORE_COMPLETED, { found: true });
+      showToast(t.pxRestored, "heart");
       router.back();
     } catch (err) {
       console.error("[paywall] restorePurchases failed:", err);
@@ -180,6 +187,9 @@ export default function Paywall() {
         <View style={styles.features}>
           <FeatureRow icon={<Heart size={16} color={C.pinkText} />} label={t.paywallFeatureEveryDay} />
           <FeatureRow icon={<Users size={16} color={C.pinkText} />} label={t.paywallOneForTwo} />
+          <FeatureRow icon={<ImagePlus size={16} color={C.pinkText} />} label={t.pxFeatPhotos} />
+          <FeatureRow icon={<CalendarHeart size={16} color={C.pinkText} />} label={t.pxFeatLookback} />
+          <FeatureRow icon={<Sparkles size={16} color={C.pinkText} />} label={t.pxFeatMore} />
           <FeatureRow icon={<CalendarDays size={16} color={C.pinkText} />} label={t.paywallFeatureSpecialDays} />
           <FeatureRow icon={<Download size={16} color={C.pinkText} />} label={t.paywallFeatureExport} />
         </View>
@@ -221,11 +231,12 @@ export default function Paywall() {
               <Text style={styles.trialNote}>{t.paywallTrialNote}</Text>
             </View>
             {coveredByPartner && <Text style={styles.waiting}>{t.pgCovered.replace("{n}", partnerName)}</Text>}
+            {isPremium && <Text style={styles.waiting}>{t.pxAlreadyPremium}</Text>}
             {/* Not before RevenueCat knows who is buying — a purchase made in that
                 moment would be filed under an anonymous id. */}
             <SaveButton
               onPress={handlePurchase}
-              disabled={purchasing || entitlementLoading || coveredByPartner}
+              disabled={purchasing || entitlementLoading || coveredByPartner || isPremium}
               label={t.paywallCta}
               icon={<Check size={18} color="#fff" />}
             />

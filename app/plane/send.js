@@ -3,7 +3,7 @@ import { View, Text, Pressable, Animated, Easing, PanResponder, Dimensions, Styl
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { X } from "lucide-react-native";
+import { X, Lock } from "lucide-react-native";
 import PaperBg from "../../components/PaperBg";
 import { PaperStage } from "../../components/plane/PaperShapes";
 import { C, fonts } from "../../lib/theme";
@@ -27,14 +27,17 @@ const WHEN = [
   { months: 6, key: "plCap6m" },
   { months: 12, key: "plCap1y" },
 ];
+/* To the partner: now, or held back like a time capsule (Premium, build 65+). */
+const PARTNER_WHEN = [{ months: 0, key: "pxPlaneNow" }, ...WHEN];
 
 export default function SendPlane() {
   const { date, spaceId, self } = useLocalSearchParams();
   const toSelf = self === "1";
   const [months, setMonths] = useState(6);
+  const [partnerMonths, setPartnerMonths] = useState(0);
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { t, api, getEntry, partnerName, showToast } = useApp();
+  const { t, api, getEntry, partnerName, showToast, entitled } = useApp();
   const entry = getEntry(String(date || ""));
 
   const [phase, setPhase] = useState("tear"); // tear → fold → throw → flying
@@ -81,13 +84,18 @@ export default function SendPlane() {
     const started = Date.now();
     const sending = toSelf
       ? sendSelfPlane({ dateIso: String(date || ""), spaceId: String(spaceId || ""), entry, months, t: { spLanded: t.spLanded } })
-      : api.sendPlane(String(spaceId || ""), String(date || ""));
+      : api.sendPlane(String(spaceId || ""), String(date || ""), partnerMonths);
     sending
       .then(() => {
-        track(EV.PLANE_SENT, { to: toSelf ? "self" : "partner", months: toSelf ? months : undefined });
+        track(EV.PLANE_SENT, { to: toSelf ? "self" : "partner", months: toSelf ? months : partnerMonths });
         AsyncStorage.setItem(sentKey, "1").catch(() => {});
+        const capsule = !toSelf && partnerMonths > 0;
+        const whenLabel = capsule ? t[PARTNER_WHEN.find((w) => w.months === partnerMonths).key] : "";
         setTimeout(() => {
-          showToast(toSelf ? t.spSent : t.plSent.replace("{n}", partnerName), "heart");
+          showToast(
+            toSelf ? t.spSent : capsule ? t.pxPlaneCapsuleSent.replace("{n}", partnerName).replace("{w}", whenLabel) : t.plSent.replace("{n}", partnerName),
+            "heart"
+          );
           router.back();
         }, Math.max(0, 1000 - (Date.now() - started)));
       })
@@ -97,22 +105,32 @@ export default function SendPlane() {
           AsyncStorage.setItem(sentKey, "1").catch(() => {});
           setError(t.pgPlaneSent);
         } else {
-          setError(err?.message === "NOT_PAIRED" ? t.plPlaneNeedsPair : err?.message === "EMPTY_PAGE" ? t.pgNeedAll : t.plErrNet);
+          setError(
+            err?.message === "NOT_PAIRED" ? t.plPlaneNeedsPair
+            : err?.message === "EMPTY_PAGE" ? t.pgNeedAll
+            : err?.message === "PREMIUM_REQUIRED" ? t.pxPlaneCapsulePremium
+            : t.plErrNet
+          );
         }
         fly.setValue(0);
         setP("throw");
       });
   };
 
+  /* The responder is made once, so it calls the latest handlers through refs:
+     calling doThrow directly would use the first render's choice of when the
+     plane lands (the delay picked afterwards was silently ignored). */
+  const handlers = useRef({});
+  handlers.current = { doTear, doFold, doThrow };
   const responder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => false,
       onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 10 || Math.abs(g.dy) > 10,
       onPanResponderRelease: (_e, g) => {
         const p = phaseRef.current;
-        if (p === "tear" && Math.abs(g.dx) > 90 && Math.abs(g.dx) > Math.abs(g.dy)) doTear();
-        else if (p === "fold" && g.dy > 60 && g.dy > Math.abs(g.dx)) doFold();
-        else if (p === "throw" && g.dy < -70 && -g.dy > Math.abs(g.dx)) doThrow();
+        if (p === "tear" && Math.abs(g.dx) > 90 && Math.abs(g.dx) > Math.abs(g.dy)) handlers.current.doTear();
+        else if (p === "fold" && g.dy > 60 && g.dy > Math.abs(g.dx)) handlers.current.doFold();
+        else if (p === "throw" && g.dy < -70 && -g.dy > Math.abs(g.dx)) handlers.current.doThrow();
       },
     })
   ).current;
@@ -177,6 +195,36 @@ export default function SendPlane() {
                   <Text style={[styles.whenText, months === w.months && { color: "#fff" }]}>{t[w.key]}</Text>
                 </Pressable>
               ))}
+            </View>
+          </View>
+        )}
+        {!toSelf && phase !== "flying" && (
+          <View style={styles.whenWrap}>
+            <Text style={styles.whenLabel}>{t.pxPlaneWhen}</Text>
+            <View style={styles.whenRow}>
+              {PARTNER_WHEN.map((w) => {
+                const lockedOpt = w.months > 0 && !entitled;
+                const sel = partnerMonths === w.months;
+                return (
+                  <Pressable
+                    key={w.months}
+                    onPress={() => {
+                      if (lockedOpt) {
+                        track(EV.PAYWALL_VIEWED, { source: "plane_capsule" });
+                        router.push("/paywall");
+                        return;
+                      }
+                      setPartnerMonths(w.months);
+                    }}
+                    style={[styles.when, sel && styles.whenOn, { flexDirection: "row", alignItems: "center", gap: 5 }]}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: sel }}
+                  >
+                    {lockedOpt && <Lock size={12} color={C.inkSoft} />}
+                    <Text style={[styles.whenText, sel && { color: "#fff" }]}>{t[w.key]}</Text>
+                  </Pressable>
+                );
+              })}
             </View>
           </View>
         )}

@@ -45,7 +45,7 @@ export function AppStateProvider({ children }) {
       setLangState(saved && LANGS.includes(saved) ? saved : detectLang());
     });
   }, []);
-  const t = T[lang];
+  const baseT = T[lang];
   const setLang = useCallback(
     (l) => {
       setLangState(l);
@@ -78,6 +78,15 @@ export function AppStateProvider({ children }) {
 
   const [me, setMe] = useState(null);
   const [mode, setModeState] = useState("personal");
+
+  /* A themed prompt pack (Premium, build 65+) replaces the shared diary's
+     daily prompts for both partners: the server only reports it while the pair
+     is on Premium or the trial, so both phones always agree. */
+  const promptPack = me?.pairId ? me?.promptPack || null : null;
+  const t = useMemo(() => {
+    const list = promptPack ? baseT.packLists?.[promptPack] : null;
+    return list && list.length ? { ...baseT, prompts: list } : baseT;
+  }, [baseT, promptPack]);
   const refreshMe = useCallback(async () => {
     const data = await api.getMe();
     setMe(data);
@@ -303,9 +312,50 @@ export function AppStateProvider({ children }) {
     setWidgetSpecialDayId(id);
   }, []);
 
+  /* A plane from the partner that hasn't been unfolded yet shows on the widget
+     (build 65+). Checked on launch, on coming back to the foreground, when a
+     plane push arrives while the app is open, and after the inbox is opened. */
+  const [planeFrom, setPlaneFrom] = useState(null);
+  const refreshPlanes = useCallback(async () => {
+    if (!me?.pairId) {
+      setPlaneFrom(null);
+      return;
+    }
+    try {
+      const list = await api.planeInbox();
+      setPlaneFrom(Array.isArray(list) && list.length ? list[0]?.fromName || partnerName || "\u2661" : null);
+    } catch {}
+  }, [me?.pairId, api, partnerName]);
+  const refreshPlanesRef = useRef(refreshPlanes);
+  refreshPlanesRef.current = refreshPlanes;
+  useEffect(() => {
+    refreshPlanes();
+  }, [me?.pairId]); // eslint-disable-line
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") refreshPlanesRef.current();
+    });
+    let notifSub = null;
+    try {
+      const Notifications = require("expo-notifications");
+      notifSub = Notifications.addNotificationReceivedListener((n) => {
+        const data = n?.request?.content?.data;
+        if (data && data.kind === "plane") refreshPlanesRef.current();
+      });
+    } catch {}
+    return () => {
+      sub.remove();
+      try {
+        notifSub?.remove?.();
+      } catch {}
+    };
+  }, []);
+
   useEffect(() => {
     syncWidget({
       mode: widgetMode,
+      lang,
+      planeFrom,
       specialDayId: widgetSpecialDayId,
       t,
       todayIso,
@@ -318,7 +368,7 @@ export function AppStateProvider({ children }) {
       partnerName,
       portrait: widgetPortrait,
     });
-  }, [widgetMode, widgetSpecialDayId, t, todayIso, entries, pairToday, me, mode, specialDays, partnerName, widgetPortrait]);
+  }, [widgetMode, widgetSpecialDayId, t, lang, planeFrom, todayIso, entries, pairToday, me, mode, specialDays, partnerName, widgetPortrait]);
 
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
@@ -374,7 +424,7 @@ export function AppStateProvider({ children }) {
     api,
     lang, setLang, t,
     today, todayIso,
-    me, setMe, refreshMe,
+    me, setMe, refreshMe, promptPack,
     mode, setMode, spaceId, partnerName, myName, describeQuizChoice,
     entries, setEntries, getEntry, patchEntry,
     pairToday, setPairToday, refreshPairToday,
@@ -384,7 +434,7 @@ export function AppStateProvider({ children }) {
     plan, freeRevealsLeft, waitingPages,
     trialActive, trialAvailable, trialDaysLeft, trialDayIndex, trialEndsAt,
     widgetMode, chooseWidgetMode, widgetSpecialDayId, chooseWidgetSpecialDay,
-    widgetPortrait, putPortraitOnWidget,
+    widgetPortrait, putPortraitOnWidget, refreshPlanes,
     toast, showToast,
     openTutorial, demo,
     isDemo: false,

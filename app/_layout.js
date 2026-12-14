@@ -1,3 +1,4 @@
+import "../lib/planeTask";
 import { useEffect, useCallback } from "react";
 import { Stack } from "expo-router";
 import { ClerkProvider } from "@clerk/expo";

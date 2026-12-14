@@ -8,7 +8,7 @@ import { useApp } from "../../lib/appState";
 import { bank, splitPair } from "../../lib/play/banks";
 import { cardText, pickCards } from "../../lib/play/rules";
 import { getRecentCards, rememberCards, saveSwipeAnswers } from "../../lib/play/store";
-import { useAdultMode } from "../../lib/play/adult";
+import { useEffectiveAdult } from "../../lib/play/adult";
 import { useSendGame } from "../../lib/play/useSendGame";
 import SendButtons from "../../components/play/SendButtons";
 import { track } from "../../lib/analytics";
@@ -34,7 +34,7 @@ export default function SwipeGame() {
   // "You" in who's-more-likely is the partner: use their name when we know it.
   const youLabel = !!me?.pairId && !isDemo ? partnerName : t.whoYou;
   const b = bank(lang);
-  const [adult] = useAdultMode();
+  const adult = useEffectiveAdult();
   const [cards, setCards] = useState(null);
   const [answers, setAnswers] = useState([]);
   const [busy, setBusy] = useState(false);

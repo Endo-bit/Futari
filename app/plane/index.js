@@ -23,7 +23,7 @@ import { EV } from "../../lib/events";
 export default function ReceivePlane() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { t, lang, api, partnerName, me, isDemo } = useApp();
+  const { t, lang, api, partnerName, me, isDemo, refreshPlanes } = useApp();
   const [inbox, setInbox] = useState(null);
   const [phase, setPhase] = useState("landing"); // landing → waiting → unfolding → open
   const [stage, setStage] = useState(3);
@@ -59,6 +59,8 @@ export default function ReceivePlane() {
     });
     return () => {
       live = false;
+      // Whatever was unfolded here comes off the widget.
+      refreshPlanes?.();
     };
   }, []); // eslint-disable-line
 
@@ -131,7 +133,7 @@ export default function ReceivePlane() {
           </>
         ) : inbox.length ? (
           <Pressable style={styles.stage} onPress={unfold} accessibilityRole="button" accessibilityLabel={t.plOpenHint}>
-            <Text style={styles.title}>{inbox[0]?.self ? t.spArrived : t.plArrived}</Text>
+            <Text style={styles.title}>{inbox[0]?.self ? t.spArrived : inbox[0]?.capsule ? t.pxCapsuleArrived : t.plArrived}</Text>
             <Animated.View style={phase === "unfolding" ? null : planeStyle}>
               <PaperStage stage={stage} width={stage === 3 ? 170 : 220} />
             </Animated.View>

@@ -10,7 +10,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.futarimobile.app",
-      "buildNumber": "64",
+      "buildNumber": "65",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "CFBundleLocalizations": [
@@ -50,7 +50,8 @@
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#E6AEB9"
+          "color": "#E6AEB9",
+          "enableBackgroundRemoteNotifications": true
         }
       ],
       [
@@ -84,7 +85,15 @@
           "iosUrlScheme": "com.googleusercontent.apps.902681202450-sjeb3abi54gt9q5lrs72f70gh4a5n6o8"
         }
       ],
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Futari lets you choose a photo to add to your diary page.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ]
     ],
     "extra": {
       "router": {},

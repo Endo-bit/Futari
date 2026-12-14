@@ -10,7 +10,7 @@ import { C, fonts } from "../../lib/theme";
 import { useApp } from "../../lib/appState";
 import { bank, splitPair } from "../../lib/play/banks";
 import { cardText, normWord, liveIndexAt } from "../../lib/play/rules";
-import { useAdultMode } from "../../lib/play/adult";
+import { useEffectiveAdult } from "../../lib/play/adult";
 import { liveCreate, liveJoin, liveState, liveStart, liveAnswer, liveEnd } from "../../lib/play/api";
 import { shareText } from "../../lib/play/share";
 import { addHistory, liveRecord } from "../../lib/play/history";
@@ -50,7 +50,7 @@ export default function LiveGame() {
   const startKind = KINDS.includes(params.kind) ? params.kind : null;
   const { t, lang, me, api, isDemo, myName, partnerName } = useApp();
   const b = bank(lang);
-  const [adult] = useAdultMode();
+  const adult = useEffectiveAdult();
   const paired = !!me?.pairId && !isDemo;
   // Only a real first name goes to the room; the fallback ("Me") is local.
   const sendName = myName && myName !== t.me ? myName : null;

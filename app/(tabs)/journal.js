@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { View, Text, TextInput, Pressable, ScrollView, Alert, StyleSheet, KeyboardAvoidingView, Platform } from "react-native";
 import { useRouter } from "expo-router";
-import { ChevronLeft, ChevronRight, ChevronDown, Heart, Cake, Star, Plus, Lock, Trash2 } from "lucide-react-native";
+import { ChevronLeft, ChevronRight, ChevronDown, Heart, Cake, Star, Plus, Lock, Trash2, CalendarHeart } from "lucide-react-native";
 import PaperBg from "../../components/PaperBg";
 import KeyboardScrollView from "../../components/KeyboardScrollView";
 import ModeToggle from "../../components/ModeToggle";
@@ -114,6 +114,15 @@ export default function JournalScreen() {
           </View>
         ) : (
           <>
+            {!touring && (
+              <View style={[styles.section, { marginTop: 10 }]}>
+                <Pressable onPress={() => router.push("/lookback")} style={styles.lookbackBtn} accessibilityRole="button">
+                  <CalendarHeart size={18} color={C.pinkText} />
+                  <Text style={styles.lookbackLabel}>{t.pxLookbackTitle}</Text>
+                  <ChevronRight size={17} color={C.pinkText} />
+                </Pressable>
+              </View>
+            )}
             <View style={[styles.section, { marginTop: 10 }]}>
               <TutorialTarget id="journal.calendar" style={styles.calCard}>
                 <View style={styles.calNav}>
@@ -284,6 +293,8 @@ export default function JournalScreen() {
 const styles = StyleSheet.create({
   headerRow: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", paddingHorizontal: 22, paddingTop: 18, paddingBottom: 6 },
   h1: { fontFamily: fonts.scriptSemiBold, fontSize: 34, lineHeight: 50, paddingVertical: 4, paddingRight: 10, color: C.ink },
+  lookbackBtn: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.card, borderRadius: 16, borderWidth: 1.5, borderColor: C.pinkDeep, paddingVertical: 12, paddingHorizontal: 14 },
+  lookbackLabel: { flex: 1, fontFamily: fonts.bodyExtraBold, fontSize: 15.5, color: C.pinkText },
   streakPill: { flexDirection: "row", alignItems: "center", gap: 5 },
   streakPillText: { fontFamily: fonts.bodyExtraBold, fontSize: 14, color: C.pinkText },
   section: { paddingHorizontal: 18 },

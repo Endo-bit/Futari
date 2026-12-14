@@ -5,7 +5,7 @@ import PlayShell, { PlayButton, playStyles } from "../../components/play/PlayShe
 import { C, fonts } from "../../lib/theme";
 import { useApp } from "../../lib/appState";
 import { bank } from "../../lib/play/banks";
-import { useAdultMode } from "../../lib/play/adult";
+import { useEffectiveAdult } from "../../lib/play/adult";
 
 /* Deep talk cards, on one phone: pick a level, flip a card, talk about it.
    The first half of the list is lighter, the second deeper; 18+ cards only
@@ -20,7 +20,7 @@ function levelList(b, level) {
 export default function DeepTalk() {
   const { t, lang } = useApp();
   const b = bank(lang);
-  const [adult] = useAdultMode();
+  const adult = useEffectiveAdult();
   const [level, setLevel] = useState("light");
   const [card, setCard] = useState(null);
   const [seen, setSeen] = useState({ light: [], deep: [], adult: [] });

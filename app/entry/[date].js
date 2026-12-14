@@ -18,6 +18,7 @@ import { useApp, fromIso } from "../../lib/appState";
 import { pageTitle } from "../../lib/format";
 import { planeSentKey } from "../../lib/selfPlanes";
 import { promptFor, quizFor } from "../../lib/dailyContent";
+import { PhotoCard, usePagePhotos, photoExpiryNote } from "../../components/PagePhoto";
 
 function ReactionIcons({ ids }) {
   return (
@@ -85,9 +86,12 @@ export default function EntryDetail() {
       return;
     }
     let cancelled = false;
-    api.getPairDay(me.pairSpaceId, date).then((d2) => {
-      if (!cancelled) setPastPairData(d2);
-    });
+    api
+      .getPairDay(me.pairSpaceId, date)
+      .then((d2) => {
+        if (!cancelled) setPastPairData(d2);
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -103,15 +107,23 @@ export default function EntryDetail() {
       const res = await api.revealDay(me.pairSpaceId, date);
       if (res?.usedFreeReveal) track(EV.FREE_OPEN_USED, { where: "past" });
     } catch (err) {
-      if (err.message !== "PREMIUM_REQUIRED") throw err;
+      if (err?.message !== "PREMIUM_REQUIRED") return;
       track(EV.PAYWALL_VIEWED, { source: "locked_page", where: "past" });
       router.push("/paywall");
     }
-    refreshMe();
-    setPastPairData(await api.getPairDay(me.pairSpaceId, date));
+    refreshMe().catch(() => {});
+    const fresh = await api.getPairDay(me.pairSpaceId, date).catch(() => null);
+    if (fresh) setPastPairData(fresh);
   };
 
   const MoodIcon = e.mood ? MOOD_ICONS[e.mood] : null;
+
+  // The day's photos (build 65+): mine, and the partner's once the page is open.
+  const [photos] = usePagePhotos(api, spaceId, typeof date === "string" ? date : "", {
+    enabled: wroteSomething,
+    reloadKey: pastPairData?.revealed ? 1 : 0,
+  });
+  const photoNote = photoExpiryNote(t, lang, photos);
 
   if (!isLoaded) return <View style={{ flex: 1, backgroundColor: C.paper }} />;
   if (!isSignedIn) return <Redirect href="/" />;
@@ -150,6 +162,7 @@ export default function EntryDetail() {
         </View>
 
         <PairFieldCards entry={e} t={t} />
+        <PhotoCard data={photos?.mine?.data} t={t} caption={photos?.partner?.data ? "" : photoNote} />
 
         {wroteSomething && (
           <Pressable onPress={startEdit} style={styles.editBtn} accessibilityRole="button">
@@ -171,6 +184,7 @@ export default function EntryDetail() {
             <View style={styles.divider} />
             <Text style={styles.who}>{partnerName}</Text>
             <PairFieldCards entry={pastPairData.partner} t={t} />
+            <PhotoCard data={photos?.partner?.data} t={t} caption={photoNote} />
             {(pastPairData.partnerReply || pastPairData.partnerReactions?.length > 0) && (
               <ResponseCard name={partnerName} reply={pastPairData.partnerReply} reactions={pastPairData.partnerReactions} bg={C.pink} />
             )}
