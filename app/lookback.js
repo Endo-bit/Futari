@@ -11,6 +11,7 @@ import { useAuth } from "../lib/auth";
 import { pageTitle, yearMonthLabel } from "../lib/format";
 import { track } from "../lib/analytics";
 import { EV } from "../lib/events";
+import { photoThemeFor } from "../lib/text115";
 import { bookHtml, hasText, monthKey, monthSummary, monthsWithPages, onThisDay, searchDays, shiftMonth } from "../lib/lookback";
 
 /* Looking back (build 65+): "on this day" is for everyone; the month's
@@ -33,11 +34,14 @@ function loadSharing() {
   }
 }
 
+/** Days whose photos go in the book, newest first. Beyond this the book prints without photos for the oldest days. */
+const MAX_BOOK_PHOTO_DAYS = 400;
+
 export default function LookBack() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { isSignedIn, isLoaded } = useAuth();
-  const { t, lang, api, me, mode, entries, todayIso, partnerName, entitled, isDemo, showToast } = useApp();
+  const { t, lang, api, me, mode, spaceId, entries, todayIso, partnerName, entitled, isDemo, showToast } = useApp();
   const pair = mode === "pair" && !!me?.pairSpaceId && !isDemo;
   const locked = !entitled && !isDemo;
 
@@ -78,6 +82,7 @@ export default function LookBack() {
   const [query, setQuery] = useState("");
   const results = useMemo(() => (locked ? [] : searchDays(days, query)), [days, query, locked]);
   const [printing, setPrinting] = useState(false);
+  const [photoProgress, setPhotoProgress] = useState(null);
 
   const dateText = (iso) => pageTitle(fromIso(iso), t, lang);
   const [my, mm] = month.split("-").map(Number);
@@ -93,6 +98,7 @@ export default function LookBack() {
     if (!Print) return showToast(t.pxBookFailed, "info");
     setPrinting(true);
     try {
+      const photos = await gatherPhotos();
       const html = bookHtml(
         days,
         {
@@ -104,8 +110,13 @@ export default function LookBack() {
           happy: t.tagHappy,
           mind: t.tagMind,
           next: t.tagNext,
+          photoTheme: t.bkPhotoTheme,
+          days: t.bkDays,
+          end: t.bkEnd,
+          lang,
         },
-        dateText
+        dateText,
+        { photos, themeFor: (iso) => photoThemeFor(t, iso) }
       );
       if (Platform.OS === "web") {
         await Print.printAsync({ html });
@@ -123,7 +134,41 @@ export default function LookBack() {
       showToast(t.pxBookFailed, "info");
     } finally {
       setPrinting(false);
+      setPhotoProgress(null);
     }
+  };
+
+  /* The book's photos, fetched a day at a time through the same call the
+     diary page uses (the server only hands the partner's photo over once that
+     page is open). Four at a time; the newest MAX_BOOK_PHOTO_DAYS days only,
+     so a very long diary still prints. A day that fails is printed without
+     its photo rather than stopping the book. */
+  const gatherPhotos = async () => {
+    const sid = pair ? me.pairSpaceId : spaceId;
+    if (isDemo || !sid) return {};
+    const want = days
+      .filter((d) => hasText(d.mine) || hasText(d.partner))
+      .map((d) => d.dateIso)
+      .sort()
+      .slice(-MAX_BOOK_PHOTO_DAYS);
+    const out = {};
+    let done = 0;
+    setPhotoProgress({ i: 0, n: want.length });
+    const queue = [...want];
+    const worker = async () => {
+      for (let iso = queue.shift(); iso; iso = queue.shift()) {
+        try {
+          const res = await api.getPhotos(sid, iso);
+          const mine = res?.mine?.data || null;
+          const partner = res?.partner?.data || null;
+          if (mine || partner) out[iso] = { mine, partner };
+        } catch {}
+        done += 1;
+        setPhotoProgress({ i: done, n: want.length });
+      }
+    };
+    await Promise.all([worker(), worker(), worker(), worker()]);
+    return out;
   };
 
   if (!isLoaded) return <View style={{ flex: 1, backgroundColor: C.paper }} />;
@@ -250,6 +295,9 @@ export default function LookBack() {
                 {printing ? <ActivityIndicator color="#fff" /> : locked ? <Lock size={16} color="#fff" /> : <FileText size={16} color="#fff" />}
                 <Text style={styles.bookBtnLabel}>{t.pxBookCta}</Text>
               </Pressable>
+              {!!photoProgress && photoProgress.n > 0 && (
+                <Text style={styles.progress}>{t.bkPhotosLoading.replace("{i}", String(photoProgress.i)).replace("{n}", String(photoProgress.n))}</Text>
+              )}
             </View>
 
             {locked && (
@@ -300,6 +348,7 @@ const styles = StyleSheet.create({
   searchBox: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#fff", borderRadius: 12, borderWidth: 1, borderColor: C.cardBorder, paddingHorizontal: 12 },
   searchInput: { flex: 1, paddingVertical: 10, fontFamily: fonts.bodyRegular, fontSize: 15, color: C.ink },
   bookBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: C.pinkDeep, borderRadius: 999, paddingVertical: 13 },
+  progress: { fontFamily: fonts.bodyBold, fontSize: 12.5, color: C.inkSoft, textAlign: "center", marginTop: 8 },
   bookBtnLabel: { fontFamily: fonts.bodyExtraBold, fontSize: 15.5, color: "#fff" },
   premiumBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 999, borderWidth: 1.5, borderColor: C.pinkDeep, paddingVertical: 13, backgroundColor: C.card },
   premiumBtnLabel: { fontFamily: fonts.bodyExtraBold, fontSize: 15.5, color: C.pinkText },

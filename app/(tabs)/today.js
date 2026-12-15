@@ -36,6 +36,7 @@ import { EV } from "../../lib/events";
 import { useDraft, draftComplete, DRAFT_FIELDS } from "../../lib/draft";
 import { useCommentNotice, commentSignature } from "../../lib/comments";
 import { PhotoPicker, PhotoCard, useDraftPhoto, usePagePhotos, photoExpiryNote } from "../../components/PagePhoto";
+import { photoThemeFor } from "../../lib/text115";
 
 function ReactionIcons({ ids }) {
   return (
@@ -75,6 +76,7 @@ export default function TodayScreen() {
   const [shareOpen, setShareOpen] = useState(false);
 
   const e = getEntry(todayIso);
+  const photoTheme = photoThemeFor(t, todayIso);
 
   /* Writing happens in a draft on this phone; "Save" sends the whole page at
      once and then the page is finished: read-only here, editable from the
@@ -341,13 +343,13 @@ export default function TodayScreen() {
 
                   <Text style={styles.who}>{t.you}</Text>
                   <PairFieldCards entry={e} t={t} />
-                  <PhotoCard data={photos?.mine?.data} t={t} />
+                  <PhotoCard data={photos?.mine?.data} t={t} theme={photoTheme} />
 
                   <View style={styles.divider} />
                   <TutorialTarget id="today.partner" style={{ gap: 14 }}>
                     <Text style={styles.who}>{partnerName}</Text>
                     <PairFieldCards entry={pairToday.partner} t={t} />
-                    <PhotoCard data={photos?.partner?.data} t={t} caption={photoNote} />
+                    <PhotoCard data={photos?.partner?.data} t={t} caption={photoNote} theme={photos?.mine?.data ? "" : photoTheme} />
                   </TutorialTarget>
 
                   {comment.unseen && (
@@ -423,7 +425,7 @@ export default function TodayScreen() {
                     <Text style={styles.promptText}>{prompt}</Text>
                   </View>
                   <PairFieldCards entry={e} t={t} />
-                  <PhotoCard data={photos?.mine?.data} t={t} caption={mode === "personal" ? photoNote : ""} />
+                  <PhotoCard data={photos?.mine?.data} t={t} caption={mode === "personal" ? photoNote : ""} theme={photoTheme} />
                   <Pressable onPress={() => router.push(`/entry/${todayIso}`)} style={styles.editLink} accessibilityRole="button">
                     <PenLine size={15} color={C.inkSoft} />
                     <Text style={styles.editLinkLabel}>{t.pgEditInCalendar}</Text>
@@ -490,6 +492,7 @@ export default function TodayScreen() {
                       onChange={setDraftPhoto}
                       onError={(msg) => showToast(msg, "info")}
                       freeNote={entitled ? "" : mode === "pair" ? t.pxPhotoFreeNotePair : t.pxPhotoFreeNoteSolo}
+                      theme={photoTheme}
                     />
                   )}
                 </>

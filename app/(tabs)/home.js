@@ -9,6 +9,7 @@ import ModeToggle from "../../components/ModeToggle";
 import SaveButton from "../../components/SaveButton";
 import DateField from "../../components/DateField";
 import HomePlayCard from "../../components/play/HomePlayCard";
+import PartnerNowCard from "../../components/PartnerNowCard";
 import PlaneInbox from "../../components/plane/PlaneInbox";
 import { C, fonts, cardShadow } from "../../lib/theme";
 import { useApp, fromIso } from "../../lib/appState";
@@ -185,6 +186,7 @@ export default function HomeScreen() {
               )}
             </Pressable>
           )}
+          <PartnerNowCard />
           <PlaneInbox />
           <HomePlayCard />
 

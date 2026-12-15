@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, Pressable, Image, ActivityIndicator, StyleSheet } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { ImagePlus, X } from "lucide-react-native";
+import { Camera, ImagePlus, X } from "lucide-react-native";
 import { C, fonts } from "../lib/theme";
 import { pickPagePhoto, photoSource } from "../lib/pagePhoto";
 
@@ -65,7 +65,7 @@ export function usePagePhotos(api, spaceId, dateIso, { enabled = true, reloadKey
 }
 
 /** While writing: "Add a photo", or the chosen photo with a remove button. */
-export function PhotoPicker({ t, photo, onChange, onError, freeNote }) {
+export function PhotoPicker({ t, photo, onChange, onError, freeNote, theme }) {
   const [busy, setBusy] = useState(false);
   const choose = async () => {
     if (busy) return;
@@ -80,13 +80,18 @@ export function PhotoPicker({ t, photo, onChange, onError, freeNote }) {
     }
   };
 
+  const themeTag = theme ? <ThemeTag t={t} theme={theme} /> : null;
+
   if (photo) {
     return (
       <View style={styles.chosenWrap}>
-        <Image source={photoSource(photo)} style={styles.photo} resizeMode="cover" accessibilityLabel={t.pxPhotoLabel} />
-        <Pressable onPress={() => onChange(null)} style={styles.remove} hitSlop={10} accessibilityRole="button" accessibilityLabel={t.pxPhotoRemove}>
-          <X size={16} color="#fff" />
-        </Pressable>
+        {themeTag}
+        <View>
+          <Image source={photoSource(photo)} style={styles.photo} resizeMode="cover" accessibilityLabel={t.pxPhotoLabel} />
+          <Pressable onPress={() => onChange(null)} style={styles.remove} hitSlop={10} accessibilityRole="button" accessibilityLabel={t.pxPhotoRemove}>
+            <X size={16} color="#fff" />
+          </Pressable>
+        </View>
         <Pressable onPress={choose} style={styles.change} accessibilityRole="button">
           <Text style={styles.changeLabel}>{t.pxPhotoChange}</Text>
         </Pressable>
@@ -96,18 +101,35 @@ export function PhotoPicker({ t, photo, onChange, onError, freeNote }) {
   }
 
   return (
-    <Pressable onPress={choose} disabled={busy} style={styles.add} accessibilityRole="button">
-      {busy ? <ActivityIndicator color={C.pinkText} /> : <ImagePlus size={19} color={C.pinkText} />}
-      <Text style={styles.addLabel}>{t.pxPhotoAdd}</Text>
-    </Pressable>
+    <View style={styles.chosenWrap}>
+      {themeTag}
+      <Pressable onPress={choose} disabled={busy} style={styles.add} accessibilityRole="button">
+        {busy ? <ActivityIndicator color={C.pinkText} /> : <ImagePlus size={19} color={C.pinkText} />}
+        <Text style={styles.addLabel}>{t.pxPhotoAdd}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** "Today's photo theme: the cutest thing you saw today". */
+export function ThemeTag({ t, theme }) {
+  return (
+    <View style={styles.theme}>
+      <Camera size={15} color={C.pinkText} style={{ marginTop: 1 }} />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.themeLabel}>{t.ptLabel}</Text>
+        <Text style={styles.themeText}>{theme}</Text>
+      </View>
+    </View>
   );
 }
 
 /** A photo on a saved or opened page. */
-export function PhotoCard({ data, t, caption }) {
+export function PhotoCard({ data, t, caption, theme }) {
   if (!data) return null;
   return (
     <View style={styles.card}>
+      {!!theme && <ThemeTag t={t} theme={theme} />}
       <Image source={photoSource(data)} style={styles.photo} resizeMode="cover" accessibilityLabel={t.pxPhotoLabel} />
       {!!caption && <Text style={styles.note}>{caption}</Text>}
     </View>
@@ -135,5 +157,8 @@ const styles = StyleSheet.create({
   remove: { position: "absolute", top: 10, right: 10, width: 30, height: 30, borderRadius: 999, backgroundColor: "rgba(40,30,20,0.6)", alignItems: "center", justifyContent: "center" },
   change: { alignSelf: "center", paddingVertical: 6, paddingHorizontal: 12 },
   changeLabel: { fontFamily: fonts.bodyBold, fontSize: 14, color: C.inkSoft },
+  theme: { flexDirection: "row", alignItems: "flex-start", gap: 7, paddingHorizontal: 2 },
+  themeText: { fontFamily: fonts.bodyBold, fontSize: 14, lineHeight: 20, color: C.ink },
+  themeLabel: { fontFamily: fonts.bodyExtraBold, fontSize: 12.5, color: C.pinkText },
   note: { fontFamily: fonts.bodyRegular, fontSize: 12.5, lineHeight: 18, color: C.inkSoft, textAlign: "center" },
 });
