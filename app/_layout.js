@@ -86,6 +86,7 @@ export default function RootLayout() {
                 <Stack screenOptions={{ headerShown: false }}>
                   <Stack.Screen name="index" />
                   <Stack.Screen name="invite" />
+                  <Stack.Screen name="first-steps" options={{ gestureEnabled: false }} />
                   <Stack.Screen name="(tabs)" />
                   <Stack.Screen name="entry/[date]" options={{ presentation: "modal" }} />
                   <Stack.Screen name="paywall" options={{ presentation: "modal" }} />

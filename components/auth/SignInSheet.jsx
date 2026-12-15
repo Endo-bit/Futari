@@ -7,6 +7,7 @@ import { useApp } from "../../lib/appState";
 import { useAuth } from "../../lib/auth";
 import { track } from "../../lib/analytics";
 import { EV } from "../../lib/events";
+import { inMainlandChina } from "../../lib/region";
 
 /* The sign-in sheet: Apple, Google, or email + password. Replaces Clerk's
    prebuilt native view; same paper, type and buttons as the rest of the app. */
@@ -50,6 +51,10 @@ export default function SignInSheet({ visible, onClose, initialMode = "signUp" }
     }
   };
 
+  // In mainland China Google can't be reached: Apple and email come first,
+  // Google moves to the foot of the sheet for anyone on a VPN.
+  const china = inMainlandChina();
+
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const canSubmit = emailOk && password.length >= 6 && !busy;
 
@@ -76,6 +81,12 @@ export default function SignInSheet({ visible, onClose, initialMode = "signUp" }
     }
   };
 
+  const googleButton = (
+    <Pressable onPress={() => run("google", auth.signInGoogle)} style={[styles.social, styles.google]} disabled={!!busy} accessibilityRole="button">
+      {busy === "google" ? <ActivityIndicator color={C.ink} /> : <Text style={styles.socialLabel}>G  {t.auGoogle}</Text>}
+    </Pressable>
+  );
+
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <View style={[styles.screen, { paddingBottom: insets.bottom + 12 }]}>
@@ -93,13 +104,9 @@ export default function SignInSheet({ visible, onClose, initialMode = "signUp" }
               {busy === "apple" ? <ActivityIndicator color="#fff" /> : <Text style={[styles.socialLabel, { color: "#fff" }]}> {t.auApple}</Text>}
             </Pressable>
           )}
-          {auth.googleAvailable && (
-            <Pressable onPress={() => run("google", auth.signInGoogle)} style={[styles.social, styles.google]} disabled={!!busy} accessibilityRole="button">
-              {busy === "google" ? <ActivityIndicator color={C.ink} /> : <Text style={styles.socialLabel}>G  {t.auGoogle}</Text>}
-            </Pressable>
-          )}
+          {auth.googleAvailable && !china && googleButton}
 
-          {(auth.appleAvailable || auth.googleAvailable) && (
+          {(auth.appleAvailable || (auth.googleAvailable && !china)) && (
             <View style={styles.orRow}>
               <View style={styles.orLine} />
               <Text style={styles.orText}>{t.auOr}</Text>
@@ -158,6 +165,7 @@ export default function SignInSheet({ visible, onClose, initialMode = "signUp" }
           >
             <Text style={[styles.link, { color: C.pinkText }]}>{mode === "signUp" ? t.auToSignIn : t.auToSignUp}</Text>
           </Pressable>
+          {auth.googleAvailable && china && <View style={{ marginTop: 8 }}>{googleButton}</View>}
         </ScrollView>
       </View>
     </Modal>

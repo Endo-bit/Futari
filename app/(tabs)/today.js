@@ -22,6 +22,7 @@ import FloatingHearts from "../../components/FloatingHearts";
 import SaveReward from "../../components/SaveReward";
 import { pickReward } from "../../lib/reward";
 import { armReminders, noteWritingTime } from "../../lib/reminder";
+import { firstStepsDone, lastWrittenDay } from "../../lib/onboarding";
 import LockedPage, { WaitingPagesBanner } from "../../components/LockedPage";
 import { PairFieldCards } from "../../components/FieldCard";
 import TutorialTarget, { useTutorialScrollProps, useTutorialActive } from "../../components/TutorialTarget";
@@ -172,6 +173,15 @@ export default function TodayScreen() {
   // under an answer the user already wrote. promptFor shows the pinned question
   // in the current language.
   const prompt = promptFor(t, mode, todayIso, e);
+
+  /* A brand-new account lands here straight after signing up: one line of
+     encouragement over the question, and after the first save, the first
+     steps (reminders, then the partner invite). */
+  const [firstTime, setFirstTime] = useState(false);
+  useEffect(() => {
+    if (isDemo) return;
+    Promise.all([firstStepsDone(), lastWrittenDay()]).then(([done, last]) => setFirstTime(!done && !last));
+  }, [isDemo]);
   const patchToday = (patch) => patchEntry(todayIso, { ...(e.prompt ? {} : { prompt }), ...patch });
   const wrote = !!(e.happy || e.mind || e.next || e.promptAnswer);
   const revealed = mode === "pair" && !!pairToday?.revealed;
@@ -273,6 +283,10 @@ export default function TodayScreen() {
       setHeartCount(gift.hearts);
       setHearts(true);
       setTimeout(() => setHearts(false), 4200);
+    }
+    if (firstTime && !touring) {
+      setFirstTime(false);
+      setTimeout(() => router.push("/first-steps"), 1800);
     }
     // The reminder learns when this person tends to write, then re-arms.
     noteWritingTime().then((time) => {
@@ -433,6 +447,7 @@ export default function TodayScreen() {
                 </>
                 ) : (
                 <>
+                  {firstTime && <Text style={styles.firstCue}>{t.fsWriteOne}</Text>}
                   <TutorialTarget id="today.prompt" style={styles.promptCard}>
                     <Text style={styles.promptLabel}>{t.littlePrompt}</Text>
                     <Text style={styles.promptText}>{prompt}</Text>
@@ -595,6 +610,7 @@ export default function TodayScreen() {
 }
 
 const styles = StyleSheet.create({
+  firstCue: { fontFamily: fonts.bodyBold, fontSize: 15, lineHeight: 22, color: C.pinkText, paddingHorizontal: 4, marginBottom: 8 },
   headerRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 18, paddingTop: 18, paddingBottom: 6, gap: 4 },
   h1: { fontFamily: fonts.scriptSemiBold, fontSize: 34, lineHeight: 50, paddingVertical: 4, paddingRight: 10, color: C.ink, flex: 1 },
   dateLabel: { fontFamily: fonts.bodySemiBold, fontSize: 14, color: C.pinkText },
